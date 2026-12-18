@@ -1,0 +1,215 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+
+  /* Swiss Editorial Kinetic Palette (Crisp Paper Light / Matte Obsidian Dark + Electric Volt) */
+  --bg-canvas: #f5f5f0;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ebebe4;
+  --border-subtle: rgba(11, 13, 15, 0.13);
+  --border-strong: rgba(11, 13, 15, 0.3);
+  --text-primary: #0b0d0f;
+  --text-secondary: #3f444c;
+  --text-muted: #68707c;
+
+  /* High-contrast clinical teal/emerald for light-text pills + signature Electric Volt */
+  --accent: #0f766e;
+  --accent-hover: #0d9488;
+  --accent-soft: rgba(15, 118, 110, 0.1);
+  --accent-text: #0f766e;
+
+  --volt: #d8ff00;
+  --volt-hover: #e5ff4d;
+  --volt-ink: #070809;
+  --volt-text: #445900;
+
+  @media (prefers-color-scheme: dark) {
+    --bg-canvas: #070809;
+    --bg-surface: #0d0f12;
+    --bg-elevated: #14171d;
+    --border-subtle: rgba(255, 255, 255, 0.12);
+    --border-strong: rgba(255, 255, 255, 0.28);
+    --text-primary: #f7f8f6;
+    --text-secondary: #b6bcc6;
+    --text-muted: #7e8694;
+    --accent: #10b981;
+    --accent-hover: #34d399;
+    --accent-soft: rgba(220, 255, 0, 0.11);
+    --accent-text: #dcff00;
+
+    --volt: #dcff00;
+    --volt-hover: #e9ff59;
+    --volt-ink: #070809;
+    --volt-text: #dcff00;
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --bg-canvas: light-dark(#f5f5f0, #070809);
+    --bg-surface: light-dark(#ffffff, #0d0f12);
+    --bg-elevated: light-dark(#ebebe4, #14171d);
+    --border-subtle: light-dark(rgba(11, 13, 15, 0.13), rgba(255, 255, 255, 0.12));
+    --border-strong: light-dark(rgba(11, 13, 15, 0.3), rgba(255, 255, 255, 0.28));
+    --text-primary: light-dark(#0b0d0f, #f7f8f6);
+    --text-secondary: light-dark(#3f444c, #b6bcc6);
+    --text-muted: light-dark(#68707c, #7e8694);
+    --accent: light-dark(#0f766e, #10b981);
+    --accent-hover: light-dark(#0d9488, #34d399);
+    --accent-soft: light-dark(rgba(15, 118, 110, 0.1), rgba(220, 255, 0, 0.11));
+    --accent-text: light-dark(#0f766e, #dcff00);
+
+    --volt: light-dark(#d8ff00, #dcff00);
+    --volt-hover: light-dark(#e5ff4d, #e9ff59);
+    --volt-ink: #070809;
+    --volt-text: light-dark(#445900, #dcff00);
+  }
+
+  accent-color: var(--volt);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+}
+
+.font-serif-editorial {
+  font-family: "Instrument Serif", Georgia, serif;
+}
+
+.font-mono-id {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+.surface-card {
+  background-color: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.04);
+}
+
+.volt-btn {
+  background-color: var(--volt);
+  color: var(--volt-ink);
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.volt-btn:hover {
+  background-color: var(--volt-hover);
+}
+
+.editorial-input {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0.75rem 0;
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.editorial-input:focus {
+  border-bottom-color: var(--volt-text);
+}
+
+.clinical-grid-bg {
+  background-image: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--text-muted) 7%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--text-muted) 7%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 64px 64px;
+}
+
+@keyframes marquee-scroll {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee-scroll 34s linear infinite;
+  will-change: transform;
+}
+
+.marquee-track:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
+  }
+}
+
+/* Native <dialog> modal scroll containment */
+dialog:modal {
+  overscroll-behavior: contain;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.75rem;
+  padding: 0;
+  max-width: min(560px, calc(100vw - 2rem));
+  width: 100%;
+  margin: auto;
+  box-shadow: 0 28px 60px -16px rgba(0, 0, 0, 0.45);
+}
+
+dialog::backdrop {
+  background: rgba(7, 8, 9, 0.68);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Responsive data table wrapper */
+.table-wrapper {
+  overflow: auto;
+}
+
+.table-wrapper th,
+.table-wrapper td {
+  white-space: nowrap;
+}
+
+.sr-only-focusable:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}

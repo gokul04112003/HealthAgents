@@ -1,0 +1,338 @@
+"""Staff/Admin CRUD endpoints for departments, specializations, doctors, and schedules."""
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from backend.app.database.connection import get_db
+from backend.app.database.models import DoctorSchedule
+from backend.app.schemas.api import (
+    DepartmentCreateRequest,
+    DepartmentUpdateRequest,
+    DoctorCreateRequest,
+    DoctorUpdateRequest,
+    ScheduleBulkCreateRequest,
+    ScheduleSlotCreateRequest,
+    ScheduleSlotUpdateRequest,
+    SpecializationCreateRequest,
+    SpecializationUpdateRequest,
+)
+from backend.app.services.auth import AuthContext, require_staff, require_staff_or_doctor
+from backend.app.tools.admin_tools import (
+    create_bulk_schedule_slots,
+    create_department,
+    create_doctor,
+    create_schedule_slot,
+    create_specialization,
+    delete_department,
+    delete_doctor,
+    delete_schedule_slot,
+    delete_specialization,
+    list_specializations,
+    update_department,
+    update_doctor,
+    update_schedule_slot,
+    update_specialization,
+)
+
+router = APIRouter(prefix="/api", tags=["Admin Management"])
+
+
+def _raise_admin_err(res: dict) -> None:
+    code = res["error"]["code"]
+    if code in (
+        "DEPARTMENT_NOT_FOUND",
+        "SPECIALIZATION_NOT_FOUND",
+        "DOCTOR_NOT_FOUND",
+        "SCHEDULE_NOT_FOUND",
+    ):
+        http_status = status.HTTP_404_NOT_FOUND
+    elif code in (
+        "DUPLICATE_DEPARTMENT",
+        "DUPLICATE_ID",
+        "DUPLICATE_SPECIALIZATION",
+        "DEPARTMENT_IN_USE",
+        "SPECIALIZATION_IN_USE",
+        "DOCTOR_HAS_APPOINTMENTS",
+        "OVERLAPPING_SLOT",
+        "SLOT_HAS_BOOKED_APPOINTMENT",
+        "SLOT_REFERENCED_BY_APPOINTMENT",
+    ):
+        http_status = status.HTTP_409_CONFLICT
+    else:
+        http_status = status.HTTP_400_BAD_REQUEST
+    raise HTTPException(status_code=http_status, detail=res["error"])
+
+
+# --- Public Specialization Listing (matches /api/departments) ---
+
+@router.get("/specializations")
+def get_specializations(session: Session = Depends(get_db)) -> dict:
+    """List clinical specializations with doctor counts."""
+    return list_specializations(session)
+
+
+# --- Admin Departments ---
+
+@router.post("/admin/departments")
+def admin_create_department(
+    payload: DepartmentCreateRequest,
+    _staff: AuthContext = Depends(require_staff),
+    session: Session = Depends(get_db),
+) -> dict:
+    res = create_department(
+        session,
+        department_name=payload.department_name,
+        description=payload.description,
+        department_id=payload.department_id,
+    )
+    if not res["ok"]:
+        _raise_admin_err(res)
+    return res
+
+
+@router.put("/admin/departments/{department_id}")
+def admin_update_department(
+    department_id: str,
+    payload: DepartmentUpdateRequest,
+    _staff: AuthContext = Depends(require_staff),
+    session: Session = Depends(get_db),
+) -> dict:
+    res = update_department(
+        session,
+        department_id=department_id,
+        department_name=payload.department_name,
+        description=payload.description,
+    )
+    if not res["ok"]:
+        _raise_admin_err(res)
+    return res
+
+
+@router.delete("/admin/departments/{department_id}")
+def admin_delete_department(
+    department_id: str,
+    _staff: AuthContext = Depends(require_staff),
+    session: Session = Depends(get_db),
+) -> dict:
+    res = delete_department(session, department_id=department_id)
+    if not res["ok"]:
+        _raise_admin_err(res)
+    return res
+
+
+# --- Admin Specializations ---
+
+@router.post("/admin/specializations")
+def admin_create_specialization(
+    payload: SpecializationCreateRequest,
+    _staff: AuthContext = Depends(require_staff),
+    session: Session = Depends(get_db),
+) -> dict:
+    res = create_specialization(
+        session,
+        specialization_name=payload.specialization_name,
+        department_id=payload.department_id,
+        description=payload.description,
+    )
+    if not res["ok"]:
+        _raise_admin_err(res)
+    return res
+
+
+@router.put("/admin/specializations/{specialization_id}")
+def admin_update_specialization(
+    specialization_id: str,
+    payload: SpecializationUpdateRequest,
+    _staff: AuthContext = Depends(require_staff),
+    session: Session = Depends(get_db),
+) -> dict:
+    res = update_specialization(
+        session,
+        specialization_id=specialization_id,
+        specialization_name=payload.specialization_name,
+        department_id=payload.department_id,
+        description=payload.description,
+    )
+    if not res["ok"]:
+        _raise_admin_err(res)
+    return res
+
+
+@router.delete("/admin/specializations/{specialization_id}")
+def admin_delete_specialization(
+    specialization_id: str,
+    _staff: AuthContext = Depends(require_staff),
+    session: Session = Depends(get_db),
+) -> dict:
+    res = delete_specialization(session, specialization_id=specialization_id)
+    if not res["ok"]:
+        _raise_admin_err(res)
+    return res
+
+
+# --- Admin Doctors ---
+
+@router.post("/admin/doctors")
+def admin_create_doctor(
+    payload: DoctorCreateRequest,
+    _staff: AuthContext = Depends(require_staff),
+    session: Session = Depends(get_db),
+) -> dict:
+    res = create_doctor(
+        session,
+        doctor_name=payload.doctor_name,
+        specialization=payload.specialization,
+        department_id=payload.department_id,
+        qualification=payload.qualification,
+        consultation_fee=payload.consultation_fee,
+        phone=payload.phone,
+    )
+    if not res["ok"]:
+        _raise_admin_err(res)
+    return res
+
+
+@router.put("/admin/doctors/{doctor_id}")
+def admin_update_doctor(
+    doctor_id: str,
+    payload: DoctorUpdateRequest,
+    _staff: AuthContext = Depends(require_staff),
+    session: Session = Depends(get_db),
+) -> dict:
+    res = update_doctor(
+        session,
+        doctor_id=doctor_id,
+        doctor_name=payload.doctor_name,
+        specialization=payload.specialization,
+        department_id=payload.department_id,
+        qualification=payload.qualification,
+        consultation_fee=payload.consultation_fee,
+        phone=payload.phone,
+    )
+    if not res["ok"]:
+        _raise_admin_err(res)
+    return res
+
+
+@router.delete("/admin/doctors/{doctor_id}")
+def admin_delete_doctor(
+    doctor_id: str,
+    _staff: AuthContext = Depends(require_staff),
+    session: Session = Depends(get_db),
+) -> dict:
+    res = delete_doctor(session, doctor_id=doctor_id)
+    if not res["ok"]:
+        _raise_admin_err(res)
+    return res
+
+
+# --- Admin & Doctor Self-Service Schedules ---
+
+def _ensure_schedule_owner(auth: AuthContext, target_doctor_id: str) -> tuple[str, str]:
+    if auth.role == "staff":
+        return "staff", "staff"
+    if auth.role == "doctor" and auth.doctor_id:
+        if target_doctor_id.strip().upper() != auth.doctor_id.strip().upper():
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Doctors may only manage schedule slots belonging to their own Doctor ID.",
+            )
+        return "doctor", auth.doctor_id
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Staff or owning doctor authorization is required.",
+    )
+
+
+@router.post("/admin/schedules")
+def admin_create_schedule(
+    payload: ScheduleSlotCreateRequest,
+    auth: AuthContext = Depends(require_staff_or_doctor),
+    session: Session = Depends(get_db),
+) -> dict:
+    actor_type, actor_id = _ensure_schedule_owner(auth, payload.doctor_id)
+    res = create_schedule_slot(
+        session,
+        doctor_id=payload.doctor_id,
+        schedule_date=payload.schedule_date,
+        start_time=payload.start_time,
+        end_time=payload.end_time,
+        availability_status=payload.availability_status,
+        actor_type=actor_type,
+        actor_id=actor_id,
+    )
+    if not res["ok"]:
+        _raise_admin_err(res)
+    return res
+
+
+@router.post("/admin/schedules/bulk")
+def admin_create_bulk_schedules(
+    payload: ScheduleBulkCreateRequest,
+    auth: AuthContext = Depends(require_staff_or_doctor),
+    session: Session = Depends(get_db),
+) -> dict:
+    actor_type, actor_id = _ensure_schedule_owner(auth, payload.doctor_id)
+    windows = [(w[0], w[1]) for w in payload.time_windows if len(w) == 2]
+    res = create_bulk_schedule_slots(
+        session,
+        doctor_id=payload.doctor_id,
+        start_date=payload.start_date,
+        end_date=payload.end_date,
+        time_windows=windows,
+        actor_type=actor_type,
+        actor_id=actor_id,
+    )
+    if not res["ok"]:
+        _raise_admin_err(res)
+    return res
+
+
+@router.put("/admin/schedules/{schedule_id}")
+def admin_update_schedule(
+    schedule_id: str,
+    payload: ScheduleSlotUpdateRequest,
+    auth: AuthContext = Depends(require_staff_or_doctor),
+    session: Session = Depends(get_db),
+) -> dict:
+    slot = session.get(DoctorSchedule, schedule_id.strip())
+    actor_type, actor_id = (
+        _ensure_schedule_owner(auth, slot.doctor_id)
+        if slot
+        else ("staff" if auth.role == "staff" else ("doctor", auth.doctor_id or ""))
+    )
+    res = update_schedule_slot(
+        session,
+        schedule_id=schedule_id,
+        start_time=payload.start_time,
+        end_time=payload.end_time,
+        availability_status=payload.availability_status,
+        actor_type=actor_type,
+        actor_id=actor_id,
+    )
+    if not res["ok"]:
+        _raise_admin_err(res)
+    return res
+
+
+@router.delete("/admin/schedules/{schedule_id}")
+def admin_delete_schedule(
+    schedule_id: str,
+    auth: AuthContext = Depends(require_staff_or_doctor),
+    session: Session = Depends(get_db),
+) -> dict:
+    slot = session.get(DoctorSchedule, schedule_id.strip())
+    actor_type, actor_id = (
+        _ensure_schedule_owner(auth, slot.doctor_id)
+        if slot
+        else ("staff" if auth.role == "staff" else ("doctor", auth.doctor_id or ""))
+    )
+    res = delete_schedule_slot(
+        session,
+        schedule_id=schedule_id,
+        actor_type=actor_type,
+        actor_id=actor_id,
+    )
+    if not res["ok"]:
+        _raise_admin_err(res)
+    return res
