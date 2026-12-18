@@ -154,7 +154,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <ShieldCheck className="h-3.5 w-3.5 text-[var(--volt-text)]" />
                 {session
                   ? session.role === "staff"
-                    ? "STAFF"
+                    ? session.staff_id ?? "STAFF"
                     : session.role === "doctor"
                     ? `${session.doctor_id ?? "DOCTOR"}`
                     : session.patient_id
@@ -243,7 +243,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <div className="space-y-2">
                       <div className="font-mono-id text-xs font-semibold">
                         {session.role === "staff"
-                          ? "HOSPITAL STAFF"
+                          ? session.staff_id
+                            ? `${session.staff_name ?? "HOSPITAL STAFF"} (${session.staff_id})`
+                            : "HOSPITAL STAFF"
                           : session.role === "doctor"
                           ? `${session.doctor_name ?? "DOCTOR"} (${session.doctor_id})`
                           : `${session.patient_name ?? "PATIENT"} (${session.patient_id})`}

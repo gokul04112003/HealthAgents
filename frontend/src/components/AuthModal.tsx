@@ -3,17 +3,26 @@ import { KeyRound, ShieldCheck, Stethoscope, UserCheck, UserPlus, X } from "luci
 import { useAuth } from "../hooks/useAuth";
 
 export function AuthModal() {
-  const { authModalOpen, closeAuthModal, verifyPatient, registerPatient, loginDoctor, loginStaff } =
-    useAuth();
+  const {
+    authModalOpen,
+    closeAuthModal,
+    verifyPatient,
+    registerPatient,
+    loginDoctor,
+    registerStaff,
+    loginStaff,
+  } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
   const [mode, setMode] = useState<"patient" | "register" | "doctor" | "staff">("patient");
+  const [staffPanel, setStaffPanel] = useState<"signin" | "register">("signin");
+  const [staffLoginMethod, setStaffLoginMethod] = useState<"account" | "pin">("account");
   const [patientId, setPatientId] = useState("P101");
   const [phone, setPhone] = useState("9876500101");
   const [email, setEmail] = useState("");
 
-  // Registration fields
+  // Patient registration fields
   const [regName, setRegName] = useState("");
   const [regAge, setRegAge] = useState("");
   const [regGender, setRegGender] = useState("Male");
@@ -24,7 +33,16 @@ export function AuthModal() {
   const [doctorId, setDoctorId] = useState("D102");
   const [doctorPhone, setDoctorPhone] = useState("9000000102");
 
+  // Staff sign-in & registration fields
+  const [staffIdentifier, setStaffIdentifier] = useState("");
+  const [staffPassword, setStaffPassword] = useState("");
   const [staffPin, setStaffPin] = useState("");
+  const [staffRegName, setStaffRegName] = useState("");
+  const [staffRegEmail, setStaffRegEmail] = useState("");
+  const [staffRegPhone, setStaffRegPhone] = useState("");
+  const [staffRegDept, setStaffRegDept] = useState("Administration");
+  const [staffRegPassword, setStaffRegPassword] = useState("");
+  const [staffInvitePin, setStaffInvitePin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -62,6 +80,20 @@ export function AuthModal() {
         });
       } else if (mode === "doctor") {
         await loginDoctor(doctorId, doctorPhone);
+      } else if (staffPanel === "register") {
+        await registerStaff({
+          staff_name: staffRegName.trim(),
+          email: staffRegEmail.trim(),
+          phone: staffRegPhone.trim() || null,
+          department: staffRegDept.trim() || "Administration",
+          password: staffRegPassword,
+          invite_pin: staffInvitePin,
+        });
+      } else if (staffLoginMethod === "account") {
+        await loginStaff({
+          identifier: staffIdentifier.trim(),
+          password: staffPassword,
+        });
       } else {
         await loginStaff(staffPin);
       }
@@ -309,22 +341,211 @@ export function AuthModal() {
               </p>
             </>
           ) : (
-            <div>
-              <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
-                Staff Access PIN
-              </label>
-              <input
-                type="password"
-                required
-                autoFocus
-                value={staffPin}
-                onChange={(e) => setStaffPin(e.target.value)}
-                placeholder="Enter staff access PIN"
-                className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
-              />
-              <p className="mt-1.5 text-xs text-[var(--text-muted)]">
-                Configured via <code className="font-mono-id">STAFF_ACCESS_PIN</code> in backend environment.
-              </p>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-1 border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStaffPanel("signin");
+                    setError(null);
+                  }}
+                  className={`px-3 py-1.5 font-mono-id text-[11px] font-semibold uppercase tracking-wider transition ${
+                    staffPanel === "signin"
+                      ? "bg-[var(--bg-surface)] text-[var(--volt-text)] border border-[var(--volt-text)]/40"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  Staff Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStaffPanel("register");
+                    setError(null);
+                  }}
+                  className={`px-3 py-1.5 font-mono-id text-[11px] font-semibold uppercase tracking-wider transition ${
+                    staffPanel === "register"
+                      ? "bg-[var(--bg-surface)] text-[var(--volt-text)] border border-[var(--volt-text)]/40"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  Register Staff
+                </button>
+              </div>
+
+              {staffPanel === "signin" ? (
+                <>
+                  <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+                    <span className="font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                      Method: {staffLoginMethod === "account" ? "Staff Account" : "Access PIN"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStaffLoginMethod((prev) => (prev === "account" ? "pin" : "account"));
+                        setError(null);
+                      }}
+                      className="font-mono-id text-[11px] font-semibold text-[var(--volt-text)] underline"
+                    >
+                      {staffLoginMethod === "account" ? "Use Access PIN instead" : "Use Staff ID / Email instead"}
+                    </button>
+                  </div>
+
+                  {staffLoginMethod === "account" ? (
+                    <div className="space-y-3">
+                      <div>
+                        <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                          Staff ID or Work Email
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          autoFocus
+                          value={staffIdentifier}
+                          onChange={(e) => setStaffIdentifier(e.target.value)}
+                          placeholder="e.g. STF101 or staff@medflow.ai"
+                          className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                          Password
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          minLength={6}
+                          value={staffPassword}
+                          onChange={(e) => setStaffPassword(e.target.value)}
+                          placeholder="Enter staff password"
+                          className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
+                        />
+                      </div>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        New staff member? Switch to{" "}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStaffPanel("register");
+                            setError(null);
+                          }}
+                          className="font-semibold text-[var(--volt-text)] underline"
+                        >
+                          Register Staff
+                        </button>
+                        .
+                      </p>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Staff Access PIN
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        autoFocus
+                        value={staffPin}
+                        onChange={(e) => setStaffPin(e.target.value)}
+                        placeholder="Enter staff access PIN"
+                        className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
+                      />
+                      <p className="mt-1.5 text-xs text-[var(--text-muted)]">
+                        Configured via <code className="font-mono-id">STAFF_ACCESS_PIN</code> in backend environment.
+                      </p>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                      Staff Full Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      value={staffRegName}
+                      onChange={(e) => setStaffRegName(e.target.value)}
+                      placeholder="e.g. Gokul Raj"
+                      className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Work Email
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        value={staffRegEmail}
+                        onChange={(e) => setStaffRegEmail(e.target.value)}
+                        placeholder="staff@medflow.ai"
+                        className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Phone Number
+                      </label>
+                      <input
+                        type="tel"
+                        value={staffRegPhone}
+                        onChange={(e) => setStaffRegPhone(e.target.value)}
+                        placeholder="Optional"
+                        className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Department / Unit
+                      </label>
+                      <select
+                        value={staffRegDept}
+                        onChange={(e) => setStaffRegDept(e.target.value)}
+                        className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
+                      >
+                        <option value="Administration">Administration</option>
+                        <option value="Reception">Reception</option>
+                        <option value="Operations">Operations</option>
+                        <option value="Clinical Support">Clinical Support</option>
+                        <option value="Billing">Billing</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Password
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={staffRegPassword}
+                        onChange={(e) => setStaffRegPassword(e.target.value)}
+                        placeholder="Min 6 characters"
+                        className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                      Staff Authorization PIN
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={staffInvitePin}
+                      onChange={(e) => setStaffInvitePin(e.target.value)}
+                      placeholder="Enter hospital STAFF_ACCESS_PIN to authorize"
+                      className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -355,6 +576,8 @@ export function AuthModal() {
                 ? "Register & Sign In"
                 : mode === "doctor"
                 ? "Sign In as Doctor"
+                : staffPanel === "register"
+                ? "Register & Sign In"
                 : "Sign In as Staff"}
             </button>
           </div>

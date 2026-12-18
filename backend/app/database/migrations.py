@@ -54,6 +54,21 @@ MIGRATION_STATEMENTS = [
         FOREIGN KEY (department_id) REFERENCES departments(department_id)
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS staff_members (
+        staff_id TEXT PRIMARY KEY,
+        staff_name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        phone TEXT,
+        department TEXT,
+        password_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now'))
+    )
+    """,
+    """
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_staff_members_email_lower
+    ON staff_members(LOWER(email))
+    """,
 ]
 
 

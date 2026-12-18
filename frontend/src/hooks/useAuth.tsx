@@ -16,7 +16,17 @@ interface AuthContextValue {
     email?: string | null;
   }) => Promise<AuthSession>;
   loginDoctor: (doctorId: string, phone: string) => Promise<void>;
-  loginStaff: (pin: string) => Promise<void>;
+  registerStaff: (payload: {
+    staff_name: string;
+    email: string;
+    phone?: string | null;
+    department?: string | null;
+    password: string;
+    invite_pin: string;
+  }) => Promise<AuthSession>;
+  loginStaff: (
+    payload: string | { access_pin?: string; identifier?: string; password?: string }
+  ) => Promise<void>;
   logout: () => void;
 }
 
@@ -84,8 +94,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     persistSession(res);
   };
 
-  const loginStaff = async (pin: string) => {
-    const res = await hospitalApi.staffLogin(pin);
+  const registerStaff = async (payload: {
+    staff_name: string;
+    email: string;
+    phone?: string | null;
+    department?: string | null;
+    password: string;
+    invite_pin: string;
+  }) => {
+    const res = await hospitalApi.staffRegister(payload);
+    persistSession(res);
+    return res;
+  };
+
+  const loginStaff = async (
+    payload: string | { access_pin?: string; identifier?: string; password?: string }
+  ) => {
+    const res = await hospitalApi.staffLogin(payload);
     persistSession(res);
   };
 
@@ -104,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         verifyPatient,
         registerPatient,
         loginDoctor,
+        registerStaff,
         loginStaff,
         logout,
       }}

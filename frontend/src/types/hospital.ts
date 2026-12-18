@@ -165,6 +165,8 @@ export interface AuthSession {
   patient_name: string | null;
   doctor_id?: string | null;
   doctor_name?: string | null;
+  staff_id?: string | null;
+  staff_name?: string | null;
   expires_at: number;
 }
 

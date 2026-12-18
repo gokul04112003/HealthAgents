@@ -10,6 +10,7 @@ from backend.app.schemas.api import (
     PatientRegisterRequest,
     PatientVerifyRequest,
     StaffLoginRequest,
+    StaffRegisterRequest,
 )
 from backend.app.services.auth import (
     AuthContext,
@@ -17,6 +18,7 @@ from backend.app.services.auth import (
     issue_patient_token,
     issue_staff_token,
     register_and_issue_patient_token,
+    register_and_issue_staff_token,
     require_auth,
 )
 
@@ -31,6 +33,8 @@ def _to_auth_response(token: str, ctx: AuthContext) -> AuthTokenResponse:
         patient_name=ctx.patient_name,
         doctor_id=ctx.doctor_id,
         doctor_name=ctx.doctor_name,
+        staff_id=ctx.staff_id,
+        staff_name=ctx.staff_name,
         expires_at=ctx.expires_at,
     )
 
@@ -81,10 +85,36 @@ def doctor_login(
     return _to_auth_response(token, ctx)
 
 
+@router.post("/staff/register", response_model=AuthTokenResponse)
+def register_staff_session(
+    payload: StaffRegisterRequest,
+    session: Session = Depends(get_db),
+) -> AuthTokenResponse:
+    """Register a new hospital staff member in SQLite and issue a staff bearer token."""
+    token, ctx = register_and_issue_staff_token(
+        session,
+        staff_name=payload.staff_name,
+        email=payload.email,
+        phone=payload.phone,
+        department=payload.department,
+        password=payload.password,
+        invite_pin=payload.invite_pin,
+    )
+    return _to_auth_response(token, ctx)
+
+
 @router.post("/staff", response_model=AuthTokenResponse)
-def staff_login(payload: StaffLoginRequest) -> AuthTokenResponse:
-    """Authenticate hospital staff using the configured staff access PIN."""
-    token, ctx = issue_staff_token(payload.access_pin)
+def staff_login(
+    payload: StaffLoginRequest,
+    session: Session = Depends(get_db),
+) -> AuthTokenResponse:
+    """Authenticate hospital staff using registered staff credentials or the configured staff access PIN."""
+    token, ctx = issue_staff_token(
+        payload.access_pin,
+        session=session,
+        identifier=payload.identifier,
+        password=payload.password,
+    )
     return _to_auth_response(token, ctx)
 
 
@@ -97,5 +127,7 @@ def get_current_session(auth: AuthContext = Depends(require_auth)) -> dict:
         "patient_name": auth.patient_name,
         "doctor_id": auth.doctor_id,
         "doctor_name": auth.doctor_name,
+        "staff_id": auth.staff_id,
+        "staff_name": auth.staff_name,
         "expires_at": auth.expires_at,
     }

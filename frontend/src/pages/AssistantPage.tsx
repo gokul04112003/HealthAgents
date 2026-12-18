@@ -208,7 +208,9 @@ export function AssistantPage() {
           SESSION {sessionId} •{" "}
           {session
             ? session.role === "staff"
-              ? "STAFF AUTHORIZED"
+              ? session.staff_id
+                ? `STAFF ${session.staff_name ?? ""} (${session.staff_id})`.trim()
+                : "STAFF AUTHORIZED"
               : session.role === "doctor"
               ? `${session.doctor_name ?? "DOCTOR"} (${session.doctor_id})`
               : `VERIFIED ${session.patient_id}`

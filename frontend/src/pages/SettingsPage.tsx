@@ -75,7 +75,9 @@ export function SettingsPage() {
             <div className="font-semibold">
               {session
                 ? session.role === "staff"
-                  ? "Authenticated as Hospital Staff"
+                  ? session.staff_id
+                    ? `Authenticated Staff: ${session.staff_name} (${session.staff_id})`
+                    : "Authenticated as Hospital Staff"
                   : session.role === "doctor"
                   ? `Signed In Doctor: ${session.doctor_name} (${session.doctor_id})`
                   : `Verified Patient: ${session.patient_name} (${session.patient_id})`

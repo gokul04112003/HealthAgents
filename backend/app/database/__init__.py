@@ -17,6 +17,7 @@ from backend.app.database.models import (
     DoctorSchedule,
     Patient,
     Specialization,
+    StaffMember,
 )
 
 __all__ = [
@@ -28,6 +29,7 @@ __all__ = [
     "DoctorSchedule",
     "Patient",
     "Specialization",
+    "StaffMember",
     "apply_additive_migrations",
     "build_engine",
     "get_db",

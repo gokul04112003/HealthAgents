@@ -93,10 +93,25 @@ export const hospitalApi = {
       body: JSON.stringify({ doctor_id, phone }),
     }),
 
-  staffLogin: (access_pin: string) =>
+  staffRegister: (body: {
+    staff_name: string;
+    email: string;
+    phone?: string | null;
+    department?: string | null;
+    password: string;
+    invite_pin: string;
+  }) =>
+    apiFetch<AuthSession>("/api/auth/staff/register", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  staffLogin: (
+    payload: string | { access_pin?: string; identifier?: string; password?: string }
+  ) =>
     apiFetch<AuthSession>("/api/auth/staff", {
       method: "POST",
-      body: JSON.stringify({ access_pin }),
+      body: JSON.stringify(typeof payload === "string" ? { access_pin: payload } : payload),
     }),
 
   getDoctors: async (params?: {

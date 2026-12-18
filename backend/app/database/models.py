@@ -151,3 +151,19 @@ class Specialization(Base):
         Text, ForeignKey("departments.department_id"), nullable=True
     )
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class StaffMember(Base):
+    """Registered hospital staff accounts (`staff_members` additive table)."""
+
+    __tablename__ = "staff_members"
+
+    staff_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    staff_name: Mapped[str] = mapped_column(Text, nullable=False)
+    email: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    phone: Mapped[str | None] = mapped_column(Text, nullable=True)
+    department: Mapped[str | None] = mapped_column(Text, nullable=True)
+    password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("(strftime('%Y-%m-%d %H:%M:%S', 'now'))")
+    )

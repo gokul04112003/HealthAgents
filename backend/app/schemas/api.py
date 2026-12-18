@@ -23,8 +23,19 @@ class DoctorLoginRequest(BaseModel):
     phone: str = Field(..., min_length=6, max_length=32, examples=["9000000102"])
 
 
+class StaffRegisterRequest(BaseModel):
+    staff_name: str = Field(..., min_length=2, max_length=120)
+    email: str = Field(..., min_length=5, max_length=120)
+    phone: str | None = Field(default=None, max_length=32)
+    department: str | None = Field(default="Administration", max_length=120)
+    password: str = Field(..., min_length=6, max_length=128)
+    invite_pin: str = Field(..., min_length=4, max_length=128)
+
+
 class StaffLoginRequest(BaseModel):
-    access_pin: str = Field(..., min_length=4, max_length=128)
+    access_pin: str | None = Field(default=None, min_length=4, max_length=128)
+    identifier: str | None = Field(default=None, min_length=2, max_length=120)
+    password: str | None = Field(default=None, min_length=6, max_length=128)
 
 
 class AuthTokenResponse(BaseModel):
@@ -35,6 +46,8 @@ class AuthTokenResponse(BaseModel):
     patient_name: str | None = None
     doctor_id: str | None = None
     doctor_name: str | None = None
+    staff_id: str | None = None
+    staff_name: str | None = None
     expires_at: int
 
 
