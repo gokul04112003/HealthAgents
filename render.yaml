@@ -2,7 +2,7 @@ services:
   - type: web
     name: hospital-ai-backend
     runtime: python
-    plan: starter
+    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
@@ -12,7 +12,7 @@ services:
       - key: HOSPITAL_TIMEZONE
         value: Asia/Kolkata
       - key: HOSPITAL_DB_PATH
-        value: /var/data/hospital.db
+        value: ./hospital.db
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
@@ -26,8 +26,4 @@ services:
       - key: STAFF_ACCESS_PIN
         sync: false
       - key: CORS_ORIGINS
-        sync: false
-    disk:
-      name: hospital-sqlite-data
-      mountPath: /var/data
-      sizeGB: 1
+        value: https://health-agents-six.vercel.app,https://health-agents-gokul-raj.vercel.app

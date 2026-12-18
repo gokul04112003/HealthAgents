@@ -18,8 +18,8 @@ google-genai>=3.2.0
 langchain-openai>=0.2.10,<1.0.0
 langsmith>=0.2.0,<1.0.0
 
-# Optional RAG (Phase 3/4)
-chromadb>=0.5.20,<1.0.0
+# Optional RAG (Phase 3/4) — not required by current Markdown TF-IDF RAG
+# chromadb>=0.5.20,<1.0.0
 
 # Testing
 pytest>=8.3.0,<10.0.0
