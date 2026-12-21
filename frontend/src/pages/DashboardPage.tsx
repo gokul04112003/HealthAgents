@@ -266,7 +266,7 @@ export function DashboardPage() {
               </div>
             ) : (
               <div className="border-t border-[var(--border-subtle)]">
-                {availableToday.slice(0, 6).map((doc, idx) => (
+                {availableToday.map((doc, idx) => (
                   <ToolkitRow
                     key={doc.doctor_id}
                     index={String(idx + 1).padStart(2, "0")}

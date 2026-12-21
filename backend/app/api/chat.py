@@ -15,7 +15,7 @@ from backend.app.schemas.api import ChatRequest, ChatResponse, ConversationHisto
 from backend.app.services.auth import AuthContext, get_optional_auth
 from backend.app.services.session_store import session_store
 from backend.app.tools.appointment_tools import get_all_appointments
-from backend.app.tools.doctor_tools import search_departments, search_doctors
+from backend.app.tools.doctor_tools import get_doctor_details, search_departments, search_doctors
 from backend.app.tools.schedule_tools import get_available_slots
 
 router = APIRouter(prefix="/api/chat", tags=["AI Assistant"])
@@ -46,11 +46,16 @@ def _extract_structured_cards(
             query=entities.get("doctor_name"),
         )
         if res["ok"] and res["data"]:
-            cards["doctors"] = res["data"][:6]
+            cards["doctors"] = res["data"]
     elif route == "availability":
+        doc_id = entities.get("doctor_id")
+        if not doc_id and entities.get("doctor_name"):
+            doc_res = get_doctor_details(session, doctor_name=entities.get("doctor_name"))
+            if doc_res["ok"]:
+                doc_id = doc_res["data"]["doctor_id"]
         res = get_available_slots(
             session,
-            doctor_id=entities.get("doctor_id"),
+            doctor_id=doc_id,
             department=entities.get("department"),
             specialization=entities.get("specialization"),
             schedule_date=entities.get("schedule_date"),
@@ -60,7 +65,7 @@ def _extract_structured_cards(
             start_time_before=entities.get("start_time_before"),
         )
         if res["ok"] and res["data"]:
-            cards["slots"] = res["data"][:8]
+            cards["slots"] = res["data"]
     elif route == "hospital_info":
         depts = search_departments(session)
         if depts["ok"]:

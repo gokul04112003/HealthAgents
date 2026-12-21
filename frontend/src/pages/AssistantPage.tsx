@@ -371,8 +371,8 @@ export function AssistantPage() {
 
                   {/* Structured Available Slots */}
                   {msg.structured_data?.slots && msg.structured_data.slots.length > 0 && (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {msg.structured_data.slots.slice(0, 6).map((slot) => (
+                    <div className="flex max-h-64 flex-wrap gap-2 overflow-y-auto pt-1">
+                      {msg.structured_data.slots.map((slot) => (
                         <button
                           key={slot.schedule_id}
                           type="button"
