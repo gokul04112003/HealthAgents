@@ -182,7 +182,7 @@ export function AuthModal() {
                   autoFocus
                   value={patientId}
                   onChange={(e) => setPatientId(e.target.value)}
-                  placeholder="e.g. P101"
+                  placeholder="Enter Patient ID"
                   className="font-mono-id w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
                 />
               </div>
@@ -195,7 +195,7 @@ export function AuthModal() {
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="9876500101"
+                    placeholder="Enter phone number"
                     className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
                   />
                 </div>
@@ -207,7 +207,7 @@ export function AuthModal() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="arun@example.com"
+                    placeholder="Enter email address"
                     className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
                   />
                 </div>
@@ -240,7 +240,7 @@ export function AuthModal() {
                   autoFocus
                   value={regName}
                   onChange={(e) => setRegName(e.target.value)}
-                  placeholder="e.g. Gokul Raj"
+                  placeholder="Enter Your full name"
                   className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
                 />
               </div>
@@ -255,7 +255,7 @@ export function AuthModal() {
                     max={130}
                     value={regAge}
                     onChange={(e) => setRegAge(e.target.value)}
-                    placeholder="28"
+                    placeholder="Age"
                     className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
                   />
                 </div>
@@ -284,7 +284,7 @@ export function AuthModal() {
                     required
                     value={regPhone}
                     onChange={(e) => setRegPhone(e.target.value)}
-                    placeholder="8072750055"
+                    placeholder="Enter your phone number"
                     className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
                   />
                 </div>
@@ -296,7 +296,7 @@ export function AuthModal() {
                     type="email"
                     value={regEmail}
                     onChange={(e) => setRegEmail(e.target.value)}
-                    placeholder="name@example.com"
+                    placeholder="Enter your email address"
                     className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
                   />
                 </div>
@@ -315,7 +315,7 @@ export function AuthModal() {
                     autoFocus
                     value={doctorId}
                     onChange={(e) => setDoctorId(e.target.value)}
-                    placeholder="D102"
+                    placeholder="Enter Doctor ID"
                     className="font-mono-id w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
                   />
                 </div>
@@ -328,16 +328,16 @@ export function AuthModal() {
                     required
                     value={doctorPhone}
                     onChange={(e) => setDoctorPhone(e.target.value)}
-                    placeholder="9000000102"
+                    placeholder="Enter registered phone number"
                     className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
                   />
                 </div>
               </div>
               <p className="text-[11px] text-[var(--text-muted)]">
-                Sign in as a doctor (e.g. <code className="font-mono-id">D102</code> Dr. Priya /{" "}
-                <code className="font-mono-id">9000000102</code> or{" "}
-                <code className="font-mono-id">D101</code> /{" "}
-                <code className="font-mono-id">9000000101</code>) to open &amp; schedule your slots by voice or chat.
+                Sign in as a doctor <code className="font-mono-id"></code> {" "}
+                <code className="font-mono-id"></code> {" "}
+                <code className="font-mono-id"></code> {" "}
+                <code className="font-mono-id"></code> to open &amp; schedule your slots by voice or chat.
               </p>
             </>
           ) : (
@@ -403,7 +403,7 @@ export function AuthModal() {
                           autoFocus
                           value={staffIdentifier}
                           onChange={(e) => setStaffIdentifier(e.target.value)}
-                          placeholder="e.g. STF101 or staff@medflow.ai"
+                          placeholder="Staff ID or Work Email"
                           className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
                         />
                       </div>
@@ -468,7 +468,7 @@ export function AuthModal() {
                       autoFocus
                       value={staffRegName}
                       onChange={(e) => setStaffRegName(e.target.value)}
-                      placeholder="e.g. Gokul Raj"
+                      placeholder="Enter staff full name"
                       className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
                     />
                   </div>
@@ -482,7 +482,7 @@ export function AuthModal() {
                         required
                         value={staffRegEmail}
                         onChange={(e) => setStaffRegEmail(e.target.value)}
-                        placeholder="staff@medflow.ai"
+                        placeholder="Enter work email"
                         className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
                       />
                     </div>
@@ -494,7 +494,7 @@ export function AuthModal() {
                         type="tel"
                         value={staffRegPhone}
                         onChange={(e) => setStaffRegPhone(e.target.value)}
-                        placeholder="Optional"
+                        placeholder="Enter phone number"
                         className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
                       />
                     </div>

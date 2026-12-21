@@ -572,7 +572,7 @@ export function DoctorsPage() {
                 autoFocus
                 value={docName}
                 onChange={(e) => setDocName(e.target.value)}
-                placeholder="e.g. Dr. Sanjay"
+                placeholder="Enter doctor name"
                 className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
               />
             </div>
@@ -604,7 +604,7 @@ export function DoctorsPage() {
                   list="spec-suggestions"
                   value={docSpec}
                   onChange={(e) => setDocSpec(e.target.value)}
-                  placeholder="e.g. Cardiologist"
+                  placeholder="Enter specialization"
                   className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
                 />
                 <datalist id="spec-suggestions">
@@ -623,7 +623,7 @@ export function DoctorsPage() {
                   type="text"
                   value={docQual}
                   onChange={(e) => setDocQual(e.target.value)}
-                  placeholder="MD Cardiology"
+                  placeholder="Enter qualification"
                   className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
                 />
               </div>
@@ -647,7 +647,7 @@ export function DoctorsPage() {
                   type="tel"
                   value={docPhone}
                   onChange={(e) => setDocPhone(e.target.value)}
-                  placeholder="9000000107"
+                  placeholder="Enter phone number"
                   className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm"
                 />
               </div>
