@@ -146,7 +146,7 @@ class AuditLog(Base):
     after_state: Mapped[str | None] = mapped_column(Text, nullable=True)
     details: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default=text("(strftime('%Y-%m-%d %H:%M:%S', 'now'))")
+        Text, nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
 
 
@@ -175,7 +175,7 @@ class StaffMember(Base):
     department: Mapped[str | None] = mapped_column(Text, nullable=True)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default=text("(strftime('%Y-%m-%d %H:%M:%S', 'now'))")
+        Text, nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
 
 
@@ -200,8 +200,8 @@ class WhatsAppNotification(Base):
     template_params_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     created_at: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default=text("(strftime('%Y-%m-%d %H:%M:%S', 'now'))")
+        Text, nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
     updated_at: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default=text("(strftime('%Y-%m-%d %H:%M:%S', 'now'))")
+        Text, nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
