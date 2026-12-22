@@ -8,6 +8,8 @@ import {
   Bot,
   Check,
   Clock,
+  MessageSquare,
+  RefreshCw,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import {
@@ -27,17 +29,46 @@ import {
   HairlineRule,
   ToolkitRow,
 } from "../components/MotionPrimitives";
+import { useAuth } from "../hooks/useAuth";
 import { hospitalApi } from "../services/api";
-import type { ActivityEvent, AnalyticsData, AvailableDoctorGroup } from "../types/hospital";
+import type {
+  ActivityEvent,
+  AnalyticsData,
+  AvailableDoctorGroup,
+  WhatsAppNotificationItem,
+  WhatsAppSummary,
+} from "../types/hospital";
 
 export function DashboardPage() {
+  const { session, openAuthModal } = useAuth();
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [availableToday, setAvailableToday] = useState<AvailableDoctorGroup[]>([]);
   const [activity, setActivity] = useState<ActivityEvent[]>([]);
+  const [waSummary, setWaSummary] = useState<WhatsAppSummary | null>(null);
+  const [waNotifications, setWaNotifications] = useState<WhatsAppNotificationItem[]>([]);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [waError, setWaError] = useState<string | null>(null);
   const [quickPrompt, setQuickPrompt] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+
+  const loadWhatsApp = async () => {
+    try {
+      setWaError(null);
+      if (session?.role === "staff") {
+        const data = await hospitalApi.getWhatsAppNotifications({ limit: 15 });
+        setWaSummary(data.summary);
+        setWaNotifications(data.notifications);
+      } else {
+        const summary = await hospitalApi.getWhatsAppSummary();
+        setWaSummary(summary);
+        setWaNotifications([]);
+      }
+    } catch {
+      // Non-fatal for main dashboard load
+    }
+  };
 
   const loadDashboard = async () => {
     try {
@@ -53,6 +84,7 @@ export function DashboardPage() {
       const targetDate = stats.summary.today_date ?? new Date().toISOString().slice(0, 10);
       const avail = await hospitalApi.getAvailableDoctors(targetDate, false).catch(() => []);
       setAvailableToday(avail);
+      await loadWhatsApp();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load dashboard");
     } finally {
@@ -62,7 +94,26 @@ export function DashboardPage() {
 
   useEffect(() => {
     void loadDashboard();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    void loadWhatsApp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.role]);
+
+  const handleRetryNotification = async (notificationId: string) => {
+    try {
+      setRetryingId(notificationId);
+      setWaError(null);
+      await hospitalApi.retryWhatsAppNotification(notificationId);
+      await loadWhatsApp();
+    } catch (err) {
+      setWaError(err instanceof Error ? err.message : "Failed to retry notification");
+    } finally {
+      setRetryingId(null);
+    }
+  };
 
   const handleQuickAsk = (e: React.FormEvent) => {
     e.preventDefault();
@@ -542,6 +593,176 @@ export function DashboardPage() {
           )}
         </section>
       </div>
+
+      {/* 6B. / WHATSAPP NOTIFICATION MONITORING */}
+      <section className="surface-card p-6">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
+          <div>
+            <div className="font-mono-id text-[10px] uppercase tracking-[0.18em] text-[var(--volt-text)]">
+              / META WHATSAPP CLOUD API
+            </div>
+            <h3 className="font-display mt-1 text-lg font-bold uppercase tracking-tight">
+              WhatsApp Notification Monitoring
+            </h3>
+          </div>
+          <div className="flex items-center gap-2">
+            <MessageSquare className="h-4 w-4 text-[var(--volt-text)]" />
+            <button
+              type="button"
+              onClick={() => void loadWhatsApp()}
+              className="inline-flex items-center gap-1.5 border border-[var(--border-subtle)] px-3 py-1.5 font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {(
+            [
+              { key: "patient", label: "Patient Notification" },
+              { key: "doctor", label: "Doctor Notification" },
+            ] as const
+          ).map(({ key, label }) => {
+            const counts = waSummary?.[key] ?? { sent: 0, delivered: 0, read: 0, failed: 0, pending: 0 };
+            return (
+              <div
+                key={key}
+                className="border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 p-4"
+              >
+                <div className="font-mono-id text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
+                  {label}
+                </div>
+                <div className="mt-3 grid grid-cols-4 gap-2">
+                  <div className="border border-[var(--border-subtle)] p-2.5 text-center">
+                    <div className="font-mono-id text-[10px] uppercase text-[var(--text-muted)]">Sent</div>
+                    <div className="font-display mt-1 text-xl font-bold text-[var(--text-primary)]">
+                      {counts.sent}
+                    </div>
+                  </div>
+                  <div className="border border-[var(--border-subtle)] p-2.5 text-center">
+                    <div className="font-mono-id text-[10px] uppercase text-emerald-500">Delivered</div>
+                    <div className="font-display mt-1 text-xl font-bold text-emerald-500">
+                      {counts.delivered}
+                    </div>
+                  </div>
+                  <div className="border border-[var(--border-subtle)] p-2.5 text-center">
+                    <div className="font-mono-id text-[10px] uppercase text-sky-400">Read</div>
+                    <div className="font-display mt-1 text-xl font-bold text-sky-400">
+                      {counts.read}
+                    </div>
+                  </div>
+                  <div className="border border-[var(--border-subtle)] p-2.5 text-center">
+                    <div className="font-mono-id text-[10px] uppercase text-rose-500">Failed</div>
+                    <div className="font-display mt-1 text-xl font-bold text-rose-500">
+                      {counts.failed}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {waError && (
+          <div className="mt-4 border border-rose-500/40 bg-rose-500/10 p-3 font-mono-id text-xs text-rose-400">
+            {waError}
+          </div>
+        )}
+
+        {session?.role === "staff" ? (
+          <div className="mt-5">
+            {waNotifications.length === 0 ? (
+              <div className="border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-4 font-mono-id text-xs text-[var(--text-muted)]">
+                No WhatsApp notifications dispatched yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto border border-[var(--border-subtle)]">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] font-mono-id text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                    <tr>
+                      <th className="px-3 py-2.5">Appointment</th>
+                      <th className="px-3 py-2.5">Recipient</th>
+                      <th className="px-3 py-2.5">Type</th>
+                      <th className="px-3 py-2.5">WhatsApp</th>
+                      <th className="px-3 py-2.5">Status</th>
+                      <th className="px-3 py-2.5">Details</th>
+                      <th className="px-3 py-2.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                    {waNotifications.map((item) => (
+                      <tr key={item.notification_id} className="hover:bg-[var(--bg-elevated)]/40">
+                        <td className="px-3 py-2.5 font-mono-id font-semibold text-[var(--volt-text)]">
+                          {item.appointment_id}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono-id uppercase">
+                          {item.recipient_type} ({item.recipient_id})
+                        </td>
+                        <td className="px-3 py-2.5 font-mono-id text-[var(--text-secondary)]">
+                          {item.notification_type.replaceAll("_", " ")}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono-id text-[var(--text-secondary)]">
+                          {item.whatsapp_number || "—"}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <span
+                            className={`inline-block border px-2 py-0.5 font-mono-id text-[10px] uppercase ${
+                              item.message_status === "failed"
+                                ? "border-rose-500/40 bg-rose-500/10 text-rose-400"
+                                : item.message_status === "read"
+                                  ? "border-sky-500/40 bg-sky-500/10 text-sky-400"
+                                  : item.message_status === "delivered"
+                                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                                    : "border-[var(--border-strong)] text-[var(--text-primary)]"
+                            }`}
+                          >
+                            {item.message_status}
+                          </span>
+                        </td>
+                        <td className="max-w-xs truncate px-3 py-2.5 text-[11px] text-[var(--text-muted)]">
+                          {item.error_message || item.meta_message_id || "—"}
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          {item.message_status === "failed" ? (
+                            <button
+                              type="button"
+                              disabled={retryingId === item.notification_id}
+                              onClick={() => void handleRetryNotification(item.notification_id)}
+                              className="inline-flex items-center gap-1 border border-[var(--volt-text)] px-2.5 py-1 font-mono-id text-[10px] font-bold uppercase text-[var(--volt-text)] hover:bg-[var(--volt-text)] hover:text-black disabled:opacity-50"
+                            >
+                              <RefreshCw
+                                className={`h-3 w-3 ${
+                                  retryingId === item.notification_id ? "animate-spin" : ""
+                                }`}
+                              />
+                              Retry
+                            </button>
+                          ) : (
+                            <span className="font-mono-id text-[10px] text-[var(--text-muted)]">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/40 p-3.5 text-xs text-[var(--text-secondary)]">
+            <span>Sign in as Hospital Staff to inspect individual WhatsApp delivery logs and retry failed messages.</span>
+            <button
+              type="button"
+              onClick={openAuthModal}
+              className="border border-[var(--border-strong)] px-3 py-1 font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-primary)] hover:border-[var(--volt-text)]"
+            >
+              Staff Sign In
+            </button>
+          </div>
+        )}
+      </section>
 
       {/* 7. / QUICK DISPATCH — ARCHITECTURAL FORM TEMPLATE */}
       <section className="grid grid-cols-1 gap-10 border-t border-[var(--border-subtle)] pt-12 lg:grid-cols-12">

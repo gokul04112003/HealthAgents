@@ -69,7 +69,49 @@ MIGRATION_STATEMENTS = [
     CREATE UNIQUE INDEX IF NOT EXISTS idx_staff_members_email_lower
     ON staff_members(LOWER(email))
     """,
+    """
+    CREATE TABLE IF NOT EXISTS whatsapp_notifications (
+        notification_id TEXT PRIMARY KEY,
+        appointment_id TEXT NOT NULL,
+        recipient_type TEXT NOT NULL,
+        recipient_id TEXT NOT NULL,
+        whatsapp_number TEXT NOT NULL,
+        notification_type TEXT NOT NULL,
+        message_status TEXT NOT NULL DEFAULT 'pending',
+        meta_message_id TEXT,
+        error_message TEXT,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        template_name TEXT,
+        template_params_json TEXT,
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now')),
+        FOREIGN KEY (appointment_id) REFERENCES appointments(appointment_id)
+    )
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_wa_notifications_appointment_id
+    ON whatsapp_notifications(appointment_id)
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_wa_notifications_recipient_status
+    ON whatsapp_notifications(recipient_type, message_status)
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_wa_notifications_meta_message_id
+    ON whatsapp_notifications(meta_message_id)
+    """,
 ]
+
+
+def _ensure_column(conn, table_name: str, column_name: str, column_ddl: str) -> None:
+    """Safely add a column to an existing SQLite table only if missing."""
+    existing_cols = {
+        row[1]
+        for row in conn.execute(text(f"PRAGMA table_info({table_name})")).all()
+    }
+    if column_name not in existing_cols:
+        conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_ddl}"))
 
 
 def apply_additive_migrations(engine: Engine) -> None:
@@ -77,6 +119,11 @@ def apply_additive_migrations(engine: Engine) -> None:
     with engine.begin() as conn:
         for stmt in MIGRATION_STATEMENTS:
             conn.execute(text(stmt))
+        # Safely add WhatsApp contact & consent columns to doctors and patients if missing
+        _ensure_column(conn, "doctors", "whatsapp_number", "TEXT")
+        _ensure_column(conn, "doctors", "whatsapp_opt_in", "INTEGER NOT NULL DEFAULT 1")
+        _ensure_column(conn, "patients", "whatsapp_number", "TEXT")
+        _ensure_column(conn, "patients", "whatsapp_opt_in", "INTEGER NOT NULL DEFAULT 1")
         # Seed specializations catalog from existing doctors without altering existing rows
         existing_specs = conn.execute(
             text(

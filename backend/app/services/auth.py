@@ -405,6 +405,72 @@ def issue_staff_token(
     )
 
 
+def reset_staff_password_and_issue_token(
+    session: Session,
+    *,
+    identifier: str,
+    invite_pin: str,
+    new_password: str,
+) -> tuple[str, AuthContext]:
+    """Reset a registered staff member's password after verifying the hospital authorization PIN."""
+    settings = get_settings()
+    if not invite_pin or not hmac.compare_digest(invite_pin.strip(), settings.staff_access_pin):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid staff authorization PIN.",
+        )
+
+    ident = (identifier or "").strip()
+    if not ident:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Staff ID or work email is required.",
+        )
+    if len(new_password or "") < 6:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be at least 6 characters.",
+        )
+
+    _ensure_staff_table(session)
+    staff = session.execute(
+        select(StaffMember).where(
+            (func.lower(StaffMember.email) == ident.lower())
+            | (func.upper(StaffMember.staff_id) == ident.upper())
+        )
+    ).scalar_one_or_none()
+    if not staff:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No staff account found for '{ident}'.",
+        )
+
+    begin_immediate(session)
+    staff.password_hash = _hash_password(new_password)
+    record_audit_log(
+        session,
+        event_type="STAFF_PASSWORD_RESET",
+        entity_type="staff",
+        entity_id=staff.staff_id,
+        actor_type="staff",
+        actor_id=staff.staff_id,
+        details=f"Password reset for {staff.email}",
+    )
+    session.commit()
+
+    token, exp = create_session_token(
+        role="staff",
+        staff_id=staff.staff_id,
+        staff_name=staff.staff_name,
+    )
+    return token, AuthContext(
+        role="staff",
+        staff_id=staff.staff_id,
+        staff_name=staff.staff_name,
+        expires_at=exp,
+    )
+
+
 def get_optional_auth(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
 ) -> AuthContext | None:

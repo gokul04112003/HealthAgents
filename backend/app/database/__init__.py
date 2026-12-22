@@ -18,6 +18,7 @@ from backend.app.database.models import (
     Patient,
     Specialization,
     StaffMember,
+    WhatsAppNotification,
 )
 
 __all__ = [
@@ -30,6 +31,7 @@ __all__ = [
     "Patient",
     "Specialization",
     "StaffMember",
+    "WhatsAppNotification",
     "apply_additive_migrations",
     "build_engine",
     "get_db",

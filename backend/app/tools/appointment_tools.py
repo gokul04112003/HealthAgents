@@ -9,6 +9,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from backend.app.database.models import Appointment, Doctor, DoctorSchedule, Patient
+from backend.app.services.whatsapp_service import (
+    notify_appointment_booked,
+    notify_appointment_cancelled,
+    notify_appointment_rescheduled,
+)
 from backend.app.tools.common import (
     begin_immediate,
     confirmation_required_response,
@@ -360,9 +365,17 @@ def book_appointment(
         .where(Appointment.appointment_id == new_id)
     ).scalar_one()
 
+    try:
+        notifications = notify_appointment_booked(session, saved)
+    except Exception:
+        notifications = {}
+
+    payload = _serialize_appointment(saved)
+    payload["notifications"] = notifications
+
     return success_response(
         "book_appointment",
-        _serialize_appointment(saved),
+        payload,
         message=f"Appointment {new_id} booked successfully.",
     )
 
@@ -488,9 +501,17 @@ def cancel_appointment(
         .where(Appointment.appointment_id == aid)
     ).scalar_one()
 
+    try:
+        notifications = notify_appointment_cancelled(session, refreshed)
+    except Exception:
+        notifications = {}
+
+    payload = _serialize_appointment(refreshed)
+    payload["notifications"] = notifications
+
     return success_response(
         "cancel_appointment",
-        _serialize_appointment(refreshed),
+        payload,
         message=f"Appointment {aid} has been cancelled and history preserved.",
     )
 
@@ -654,6 +675,12 @@ def reschedule_appointment(
             ),
         )
 
+    prev_doctor = appt.doctor
+    prev_schedule_id = appt.schedule_id
+    prev_date = appt.schedule.schedule_date if appt.schedule else ""
+    prev_start_time = appt.schedule.start_time if appt.schedule else ""
+    prev_end_time = appt.schedule.end_time if appt.schedule else ""
+
     try:
         begin_immediate(session)
         locked_appt = session.execute(
@@ -734,8 +761,24 @@ def reschedule_appointment(
         .where(Appointment.appointment_id == aid)
     ).scalar_one()
 
+    try:
+        notifications = notify_appointment_rescheduled(
+            session,
+            updated,
+            previous_doctor=prev_doctor,
+            previous_date=prev_date,
+            previous_start_time=prev_start_time,
+            previous_end_time=prev_end_time,
+            previous_schedule_id=prev_schedule_id,
+        )
+    except Exception:
+        notifications = {}
+
+    payload = _serialize_appointment(updated)
+    payload["notifications"] = notifications
+
     return success_response(
         "reschedule_appointment",
-        _serialize_appointment(updated),
+        payload,
         message=f"Appointment {aid} rescheduled to {updated.schedule.schedule_date} {updated.schedule.start_time}.",
     )

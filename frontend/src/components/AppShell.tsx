@@ -7,6 +7,7 @@ import {
   Bot,
   Building2,
   CalendarClock,
+  Database,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -39,6 +40,7 @@ const NAV_ITEMS = [
   { to: "/patients", label: "Patients", icon: Users },
   { to: "/departments", label: "Depts", icon: Building2 },
   { to: "/analytics", label: "Analytics", icon: BarChart3 },
+  { to: "/database", label: "Database", icon: Database },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {

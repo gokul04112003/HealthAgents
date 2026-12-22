@@ -38,6 +38,12 @@ class StaffLoginRequest(BaseModel):
     password: str | None = Field(default=None, min_length=6, max_length=128)
 
 
+class StaffResetPasswordRequest(BaseModel):
+    identifier: str = Field(..., min_length=2, max_length=120)
+    invite_pin: str = Field(..., min_length=4, max_length=128)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
 class AuthTokenResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"

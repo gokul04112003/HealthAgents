@@ -39,6 +39,8 @@ class Doctor(Base):
     qualification: Mapped[str | None] = mapped_column(Text, nullable=True)
     consultation_fee: Mapped[float | None] = mapped_column(Float, nullable=True)
     phone: Mapped[str | None] = mapped_column(Text, nullable=True)
+    whatsapp_number: Mapped[str | None] = mapped_column(Text, nullable=True)
+    whatsapp_opt_in: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
 
     department: Mapped[Department | None] = relationship("Department", back_populates="doctors")
     schedules: Mapped[list["DoctorSchedule"]] = relationship(
@@ -60,6 +62,8 @@ class Patient(Base):
     gender: Mapped[str | None] = mapped_column(Text, nullable=True)
     phone: Mapped[str | None] = mapped_column(Text, nullable=True)
     email: Mapped[str | None] = mapped_column(Text, nullable=True)
+    whatsapp_number: Mapped[str | None] = mapped_column(Text, nullable=True)
+    whatsapp_opt_in: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
 
     appointments: Mapped[list["Appointment"]] = relationship(
         "Appointment", back_populates="patient"
@@ -165,5 +169,33 @@ class StaffMember(Base):
     department: Mapped[str | None] = mapped_column(Text, nullable=True)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("(strftime('%Y-%m-%d %H:%M:%S', 'now'))")
+    )
+
+
+class WhatsAppNotification(Base):
+    """WhatsApp Business Cloud API delivery tracking (`whatsapp_notifications` additive table)."""
+
+    __tablename__ = "whatsapp_notifications"
+
+    notification_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    appointment_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("appointments.appointment_id"), nullable=False
+    )
+    recipient_type: Mapped[str] = mapped_column(Text, nullable=False)
+    recipient_id: Mapped[str] = mapped_column(Text, nullable=False)
+    whatsapp_number: Mapped[str] = mapped_column(Text, nullable=False)
+    notification_type: Mapped[str] = mapped_column(Text, nullable=False)
+    message_status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'pending'"))
+    meta_message_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    template_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    template_params_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    retry_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    created_at: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("(strftime('%Y-%m-%d %H:%M:%S', 'now'))")
+    )
+    updated_at: Mapped[str] = mapped_column(
         Text, nullable=False, server_default=text("(strftime('%Y-%m-%d %H:%M:%S', 'now'))")
     )

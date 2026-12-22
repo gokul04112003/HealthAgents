@@ -1,6 +1,7 @@
 """Staff/Admin CRUD endpoints for departments, specializations, doctors, and schedules."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from backend.app.database.connection import get_db
@@ -336,3 +337,87 @@ def admin_delete_schedule(
     if not res["ok"]:
         _raise_admin_err(res)
     return res
+
+
+def _list_sqlite_tables(session: Session) -> list[str]:
+    rows = session.execute(
+        text(
+            "SELECT name FROM sqlite_master "
+            "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+            "ORDER BY name ASC"
+        )
+    ).all()
+    return [str(r[0]) for r in rows]
+
+
+@router.get("/admin/database/tables")
+def admin_list_database_tables(
+    _staff: AuthContext = Depends(require_staff),
+    session: Session = Depends(get_db),
+) -> dict:
+    """List all SQLite tables with column metadata and row counts (staff-only)."""
+    tables = []
+    for table_name in _list_sqlite_tables(session):
+        cols = [
+            {"name": str(r[1]), "type": str(r[2] or "TEXT"), "pk": bool(r[5])}
+            for r in session.execute(text(f'PRAGMA table_info("{table_name}")')).all()
+        ]
+        row_count = int(
+            session.execute(text(f'SELECT COUNT(*) FROM "{table_name}"')).scalar_one()
+        )
+        tables.append(
+            {
+                "table_name": table_name,
+                "row_count": row_count,
+                "columns": cols,
+            }
+        )
+    return {"ok": True, "data": tables}
+
+
+@router.get("/admin/database/tables/{table_name}")
+def admin_get_database_table_rows(
+    table_name: str,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    _staff: AuthContext = Depends(require_staff),
+    session: Session = Depends(get_db),
+) -> dict:
+    """Inspect rows of a specific SQLite table (staff-only, redacts password_hash)."""
+    allowed_tables = set(_list_sqlite_tables(session))
+    if table_name not in allowed_tables:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "TABLE_NOT_FOUND", "message": f"Table '{table_name}' not found."},
+        )
+
+    cols = [
+        str(r[1])
+        for r in session.execute(text(f'PRAGMA table_info("{table_name}")')).all()
+    ]
+    total_rows = int(
+        session.execute(text(f'SELECT COUNT(*) FROM "{table_name}"')).scalar_one()
+    )
+    result = session.execute(
+        text(f'SELECT * FROM "{table_name}" LIMIT :limit OFFSET :offset'),
+        {"limit": limit, "offset": offset},
+    ).mappings().all()
+
+    safe_rows = []
+    for row in result:
+        item = dict(row)
+        if "password_hash" in item and item["password_hash"] is not None:
+            item["password_hash"] = "[REDACTED]"
+        safe_rows.append(item)
+
+    return {
+        "ok": True,
+        "data": {
+            "table_name": table_name,
+            "columns": cols,
+            "total_rows": total_rows,
+            "limit": limit,
+            "offset": offset,
+            "rows": safe_rows,
+        },
+    }

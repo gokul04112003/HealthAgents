@@ -11,6 +11,7 @@ from backend.app.schemas.api import (
     PatientVerifyRequest,
     StaffLoginRequest,
     StaffRegisterRequest,
+    StaffResetPasswordRequest,
 )
 from backend.app.services.auth import (
     AuthContext,
@@ -20,6 +21,7 @@ from backend.app.services.auth import (
     register_and_issue_patient_token,
     register_and_issue_staff_token,
     require_auth,
+    reset_staff_password_and_issue_token,
 )
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
@@ -114,6 +116,21 @@ def staff_login(
         session=session,
         identifier=payload.identifier,
         password=payload.password,
+    )
+    return _to_auth_response(token, ctx)
+
+
+@router.post("/staff/reset-password", response_model=AuthTokenResponse)
+def reset_staff_password(
+    payload: StaffResetPasswordRequest,
+    session: Session = Depends(get_db),
+) -> AuthTokenResponse:
+    """Reset a staff member's password using the hospital authorization PIN and issue a new token."""
+    token, ctx = reset_staff_password_and_issue_token(
+        session,
+        identifier=payload.identifier,
+        invite_pin=payload.invite_pin,
+        new_password=payload.new_password,
     )
     return _to_auth_response(token, ctx)
 

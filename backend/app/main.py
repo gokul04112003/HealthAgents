@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from backend.app.api import admin, analytics, appointments, auth, chat, doctors, patients, voice
+from backend.app.api import admin, analytics, appointments, auth, chat, doctors, patients, voice, whatsapp
 from backend.app.config import get_settings
 from backend.app.database.connection import get_engine
 from backend.app.database.migrations import apply_additive_migrations
@@ -52,6 +52,7 @@ def create_app() -> FastAPI:
     app.include_router(chat.router)
     app.include_router(voice.router)
     app.include_router(admin.router)
+    app.include_router(whatsapp.router)
 
     @app.get("/api/health", tags=["System"])
     def health_check() -> dict:

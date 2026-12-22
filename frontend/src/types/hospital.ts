@@ -202,3 +202,37 @@ export interface ChatTurnResult {
     appointments?: Appointment[];
   };
 }
+
+export interface WhatsAppStatusCounts {
+  sent: number;
+  delivered: number;
+  read: number;
+  failed: number;
+  pending: number;
+}
+
+export interface WhatsAppSummary {
+  patient: WhatsAppStatusCounts;
+  doctor: WhatsAppStatusCounts;
+}
+
+export interface WhatsAppNotificationItem {
+  notification_id: string;
+  appointment_id: string;
+  recipient_type: "patient" | "doctor";
+  recipient_id: string;
+  whatsapp_number: string;
+  notification_type: string;
+  message_status: "pending" | "sent" | "delivered" | "read" | "failed";
+  meta_message_id: string | null;
+  error_message: string | null;
+  template_name: string | null;
+  retry_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WhatsAppMonitoringData {
+  summary: WhatsAppSummary;
+  notifications: WhatsAppNotificationItem[];
+}

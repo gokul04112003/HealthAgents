@@ -11,6 +11,9 @@ import type {
   Patient,
   ScheduleSlot,
   Specialization,
+  WhatsAppMonitoringData,
+  WhatsAppNotificationItem,
+  WhatsAppSummary,
 } from "../types/hospital";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
@@ -112,6 +115,16 @@ export const hospitalApi = {
     apiFetch<AuthSession>("/api/auth/staff", {
       method: "POST",
       body: JSON.stringify(typeof payload === "string" ? { access_pin: payload } : payload),
+    }),
+
+  staffResetPassword: (body: {
+    identifier: string;
+    invite_pin: string;
+    new_password: string;
+  }) =>
+    apiFetch<AuthSession>("/api/auth/staff/reset-password", {
+      method: "POST",
+      body: JSON.stringify(body),
     }),
 
   getDoctors: async (params?: {
@@ -456,5 +469,67 @@ export const hospitalApi = {
         else if (eventName === "done") handlers.onDone?.(parsed as ChatTurnResult);
       }
     }
+  },
+
+  getWhatsAppSummary: async () => {
+    const res = await apiFetch<{ ok: boolean; summary: WhatsAppSummary }>(
+      "/api/whatsapp/notifications/summary"
+    );
+    return res.summary;
+  },
+
+  getWhatsAppNotifications: async (params?: {
+    recipient_type?: string;
+    message_status?: string;
+    appointment_id?: string;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.recipient_type) qs.set("recipient_type", params.recipient_type);
+    if (params?.message_status) qs.set("message_status", params.message_status);
+    if (params?.appointment_id) qs.set("appointment_id", params.appointment_id);
+    if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const res = await apiFetch<{ ok: boolean; data: WhatsAppMonitoringData }>(
+      `/api/whatsapp/notifications${suffix}`
+    );
+    return res.data;
+  },
+
+  retryWhatsAppNotification: async (notificationId: string) => {
+    const res = await apiFetch<{ ok: boolean; data: WhatsAppNotificationItem; message?: string }>(
+      `/api/whatsapp/notifications/${encodeURIComponent(notificationId)}/retry`,
+      { method: "POST" }
+    );
+    return res;
+  },
+
+  getDatabaseTables: async () => {
+    const res = await apiFetch<{
+      ok: boolean;
+      data: {
+        table_name: string;
+        row_count: number;
+        columns: { name: string; type: string; pk: boolean }[];
+      }[];
+    }>("/api/admin/database/tables");
+    return res.data;
+  },
+
+  getDatabaseTableRows: async (tableName: string, limit = 100, offset = 0) => {
+    const res = await apiFetch<{
+      ok: boolean;
+      data: {
+        table_name: string;
+        columns: string[];
+        total_rows: number;
+        limit: number;
+        offset: number;
+        rows: Record<string, unknown>[];
+      };
+    }>(
+      `/api/admin/database/tables/${encodeURIComponent(tableName)}?limit=${limit}&offset=${offset}`
+    );
+    return res.data;
   },
 };

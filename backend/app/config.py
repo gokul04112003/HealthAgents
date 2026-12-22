@@ -47,6 +47,24 @@ class Settings(BaseSettings):
     staff_access_pin: str = Field(default="hospital-staff-2026", repr=False)
     patient_session_ttl_minutes: int = 30
 
+    hospital_name: str = "MedFlow Hospital"
+    whatsapp_enabled: bool = False
+    whatsapp_api_version: str = "v21.0"
+    whatsapp_phone_number_id: str = ""
+    whatsapp_access_token: str = Field(default="", repr=False)
+    whatsapp_verify_token: str = Field(default="", repr=False)
+    whatsapp_app_secret: str = Field(default="", repr=False)
+    whatsapp_default_country_code: str = "91"
+    whatsapp_template_language: str = "en_US"
+    whatsapp_template_patient_booking: str = "patient_appointment_confirmation"
+    whatsapp_template_doctor_booking: str = "doctor_new_appointment_notification"
+    whatsapp_template_patient_cancellation: str = "patient_appointment_cancellation"
+    whatsapp_template_doctor_cancellation: str = "doctor_appointment_cancellation"
+    whatsapp_template_patient_reschedule: str = "patient_appointment_reschedule"
+    whatsapp_template_doctor_reschedule: str = "doctor_appointment_reschedule"
+    whatsapp_request_timeout_seconds: float = 10.0
+    whatsapp_max_retries: int = 3
+
     @property
     def resolved_db_path(self) -> Path:
         """Resolve hospital.db path relative to the project root if not absolute."""

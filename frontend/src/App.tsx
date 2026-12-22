@@ -6,6 +6,7 @@ import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { AppointmentsPage } from "./pages/AppointmentsPage";
 import { AssistantPage } from "./pages/AssistantPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DatabasePage } from "./pages/DatabasePage";
 import { DepartmentsPage } from "./pages/DepartmentsPage";
 import { DoctorsPage } from "./pages/DoctorsPage";
 import { PatientsPage } from "./pages/PatientsPage";
@@ -27,6 +28,7 @@ export function App() {
               <Route path="/patients" element={<PatientsPage />} />
               <Route path="/departments" element={<DepartmentsPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
+              <Route path="/database" element={<DatabasePage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Routes>
           </AppShell>

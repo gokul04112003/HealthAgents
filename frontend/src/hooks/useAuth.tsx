@@ -27,6 +27,11 @@ interface AuthContextValue {
   loginStaff: (
     payload: string | { access_pin?: string; identifier?: string; password?: string }
   ) => Promise<void>;
+  resetStaffPassword: (payload: {
+    identifier: string;
+    invite_pin: string;
+    new_password: string;
+  }) => Promise<AuthSession>;
   logout: () => void;
 }
 
@@ -114,6 +119,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     persistSession(res);
   };
 
+  const resetStaffPassword = async (payload: {
+    identifier: string;
+    invite_pin: string;
+    new_password: string;
+  }) => {
+    const res = await hospitalApi.staffResetPassword(payload);
+    persistSession(res);
+    return res;
+  };
+
   const logout = () => {
     setSession(null);
     localStorage.removeItem("medflow_auth");
@@ -131,6 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loginDoctor,
         registerStaff,
         loginStaff,
+        resetStaffPassword,
         logout,
       }}
     >

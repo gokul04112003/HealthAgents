@@ -128,3 +128,67 @@ def test_staff_legacy_pin_signin_still_works(staff_auth_client: TestClient) -> N
     res = staff_auth_client.post("/api/auth/staff", json={"access_pin": pin})
     assert res.status_code == 200
     assert res.json()["role"] == "staff"
+
+
+def test_staff_forgot_password_reset_flow(staff_auth_client: TestClient) -> None:
+    """Registered staff can reset a forgotten password using STAFF_ACCESS_PIN."""
+    pin = get_settings().staff_access_pin
+
+    reg = staff_auth_client.post(
+        "/api/auth/staff/register",
+        json={
+            "staff_name": "Gokul Raj",
+            "email": "gokul.staff@medflow.ai",
+            "password": "oldpassword123",
+            "invite_pin": pin,
+        },
+    )
+    assert reg.status_code == 200
+
+    # Wrong authorization PIN rejected
+    bad_pin = staff_auth_client.post(
+        "/api/auth/staff/reset-password",
+        json={
+            "identifier": "gokul.staff@medflow.ai",
+            "invite_pin": "wrong-pin",
+            "new_password": "newpassword456",
+        },
+    )
+    assert bad_pin.status_code == 401
+
+    # Unknown staff identifier returns 404
+    missing = staff_auth_client.post(
+        "/api/auth/staff/reset-password",
+        json={
+            "identifier": "nobody@medflow.ai",
+            "invite_pin": pin,
+            "new_password": "newpassword456",
+        },
+    )
+    assert missing.status_code == 404
+
+    # Valid reset succeeds and issues fresh token
+    reset = staff_auth_client.post(
+        "/api/auth/staff/reset-password",
+        json={
+            "identifier": "gokul.staff@medflow.ai",
+            "invite_pin": pin,
+            "new_password": "newpassword456",
+        },
+    )
+    assert reset.status_code == 200
+    assert reset.json()["role"] == "staff"
+    assert reset.json()["staff_name"] == "Gokul Raj"
+
+    # Old password no longer works, new password works
+    old_login = staff_auth_client.post(
+        "/api/auth/staff",
+        json={"identifier": "gokul.staff@medflow.ai", "password": "oldpassword123"},
+    )
+    assert old_login.status_code == 401
+
+    new_login = staff_auth_client.post(
+        "/api/auth/staff",
+        json={"identifier": "gokul.staff@medflow.ai", "password": "newpassword456"},
+    )
+    assert new_login.status_code == 200

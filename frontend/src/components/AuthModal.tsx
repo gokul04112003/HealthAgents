@@ -11,12 +11,13 @@ export function AuthModal() {
     loginDoctor,
     registerStaff,
     loginStaff,
+    resetStaffPassword,
   } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
   const [mode, setMode] = useState<"patient" | "register" | "doctor" | "staff">("patient");
-  const [staffPanel, setStaffPanel] = useState<"signin" | "register">("signin");
+  const [staffPanel, setStaffPanel] = useState<"signin" | "register" | "forgot">("signin");
   const [staffLoginMethod, setStaffLoginMethod] = useState<"account" | "pin">("account");
   const [patientId, setPatientId] = useState("P101");
   const [phone, setPhone] = useState("9876500101");
@@ -43,6 +44,10 @@ export function AuthModal() {
   const [staffRegDept, setStaffRegDept] = useState("Administration");
   const [staffRegPassword, setStaffRegPassword] = useState("");
   const [staffInvitePin, setStaffInvitePin] = useState("");
+  const [resetIdentifier, setResetIdentifier] = useState("");
+  const [resetInvitePin, setResetInvitePin] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetConfirmPassword, setResetConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -80,6 +85,17 @@ export function AuthModal() {
         });
       } else if (mode === "doctor") {
         await loginDoctor(doctorId, doctorPhone);
+      } else if (staffPanel === "forgot") {
+        if (resetNewPassword !== resetConfirmPassword) {
+          setError("New passwords do not match.");
+          setLoading(false);
+          return;
+        }
+        await resetStaffPassword({
+          identifier: resetIdentifier.trim(),
+          invite_pin: resetInvitePin,
+          new_password: resetNewPassword,
+        });
       } else if (staffPanel === "register") {
         await registerStaff({
           staff_name: staffRegName.trim(),
@@ -408,9 +424,25 @@ export function AuthModal() {
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
-                          Password
-                        </label>
+                        <div className="mb-1 flex items-center justify-between">
+                          <label className="block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                            Password
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetIdentifier(staffIdentifier);
+                              setResetInvitePin("");
+                              setResetNewPassword("");
+                              setResetConfirmPassword("");
+                              setStaffPanel("forgot");
+                              setError(null);
+                            }}
+                            className="font-mono-id text-[11px] font-semibold text-[var(--volt-text)] underline"
+                          >
+                            Forgot password?
+                          </button>
+                        </div>
                         <input
                           type="password"
                           required
@@ -456,6 +488,81 @@ export function AuthModal() {
                     </div>
                   )}
                 </>
+              ) : staffPanel === "forgot" ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
+                    <span className="font-mono-id text-[11px] uppercase tracking-wider text-[var(--volt-text)]">
+                      Reset Staff Password
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStaffPanel("signin");
+                        setError(null);
+                      }}
+                      className="font-mono-id text-[11px] font-semibold text-[var(--volt-text)] underline"
+                    >
+                      Back to Sign In
+                    </button>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                      Staff ID or Work Email
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      value={resetIdentifier}
+                      onChange={(e) => setResetIdentifier(e.target.value)}
+                      placeholder="e.g. STF101 or staff@hospital.org"
+                      className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                      Staff Authorization PIN
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={resetInvitePin}
+                      onChange={(e) => setResetInvitePin(e.target.value)}
+                      placeholder="Enter hospital STAFF_ACCESS_PIN"
+                      className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        New Password
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={resetNewPassword}
+                        onChange={(e) => setResetNewPassword(e.target.value)}
+                        placeholder="Min 6 characters"
+                        className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-mono-id text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
+                        Confirm Password
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={resetConfirmPassword}
+                        onChange={(e) => setResetConfirmPassword(e.target.value)}
+                        placeholder="Repeat new password"
+                        className="w-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm outline-none focus:border-[var(--volt-text)]"
+                      />
+                    </div>
+                  </div>
+                </div>
               ) : (
                 <div className="space-y-3">
                   <div>
@@ -578,6 +685,8 @@ export function AuthModal() {
                 ? "Sign In as Doctor"
                 : staffPanel === "register"
                 ? "Register & Sign In"
+                : staffPanel === "forgot"
+                ? "Reset Password & Sign In"
                 : "Sign In as Staff"}
             </button>
           </div>
