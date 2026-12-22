@@ -64,6 +64,12 @@ class Patient(Base):
     email: Mapped[str | None] = mapped_column(Text, nullable=True)
     whatsapp_number: Mapped[str | None] = mapped_column(Text, nullable=True)
     whatsapp_opt_in: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'Active'"))
+    block_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    blocked_at: Mapped[str | None] = mapped_column(Text, nullable=True)
+    blocked_by: Mapped[str | None] = mapped_column(Text, nullable=True)
+    deleted_at: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     appointments: Mapped[list["Appointment"]] = relationship(
         "Appointment", back_populates="patient"

@@ -124,6 +124,12 @@ def apply_additive_migrations(engine: Engine) -> None:
         _ensure_column(conn, "doctors", "whatsapp_opt_in", "INTEGER NOT NULL DEFAULT 1")
         _ensure_column(conn, "patients", "whatsapp_number", "TEXT")
         _ensure_column(conn, "patients", "whatsapp_opt_in", "INTEGER NOT NULL DEFAULT 1")
+        _ensure_column(conn, "patients", "status", "TEXT NOT NULL DEFAULT 'Active'")
+        _ensure_column(conn, "patients", "block_reason", "TEXT")
+        _ensure_column(conn, "patients", "blocked_at", "TEXT")
+        _ensure_column(conn, "patients", "blocked_by", "TEXT")
+        _ensure_column(conn, "patients", "deleted_at", "TEXT")
+        _ensure_column(conn, "patients", "created_at", "TEXT")
         # Seed specializations catalog from existing doctors without altering existing rows
         existing_specs = conn.execute(
             text(

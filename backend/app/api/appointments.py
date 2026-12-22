@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/appointments", tags=["Appointments"])
 
 
 def _map_appointment_error(code: str) -> int:
-    if code == "UNAUTHORIZED":
+    if code in ("UNAUTHORIZED", "PATIENT_BLOCKED", "PATIENT_DELETED"):
         return status.HTTP_403_FORBIDDEN
     if code in ("PATIENT_NOT_FOUND", "SCHEDULE_NOT_FOUND", "APPOINTMENT_NOT_FOUND"):
         return status.HTTP_404_NOT_FOUND

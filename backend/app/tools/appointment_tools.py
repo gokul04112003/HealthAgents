@@ -185,6 +185,20 @@ def book_appointment(
     patient = session.execute(select(Patient).where(Patient.patient_id == pid)).scalar_one_or_none()
     if not patient:
         return error_response("book_appointment", "PATIENT_NOT_FOUND", f"Patient '{pid}' was not found.")
+    if (patient.status or "Active") == "Deleted":
+        return error_response(
+            "book_appointment",
+            "PATIENT_DELETED",
+            f"Patient '{pid}' has been deleted/deactivated and cannot book appointments.",
+        )
+    if (patient.status or "Active") == "Blocked":
+        reason_text = patient.block_reason or "Blocked by hospital staff."
+        return error_response(
+            "book_appointment",
+            "PATIENT_BLOCKED",
+            f"Booking is blocked for patient {pid}: {reason_text}",
+            details={"block_reason": reason_text, "blocked_at": patient.blocked_at},
+        )
 
     slot = session.execute(
         select(DoctorSchedule)

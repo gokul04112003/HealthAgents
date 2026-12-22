@@ -4,7 +4,7 @@ from datetime import datetime
 import re
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from backend.app.database.models import Appointment, Doctor, DoctorSchedule, Patient
@@ -18,6 +18,28 @@ from backend.app.tools.common import (
 )
 
 _PATIENT_ID_RE = re.compile(r"^P(\d+)$", re.IGNORECASE)
+
+
+def serialize_patient(patient: Patient, *, appointment_count: int | None = None) -> dict[str, Any]:
+    """Serialize a Patient ORM row including booking status and audit metadata."""
+    data: dict[str, Any] = {
+        "patient_id": patient.patient_id,
+        "patient_name": patient.patient_name,
+        "age": patient.age,
+        "gender": patient.gender,
+        "phone": patient.phone,
+        "email": patient.email,
+        "whatsapp_number": patient.whatsapp_number,
+        "status": patient.status or "Active",
+        "block_reason": patient.block_reason,
+        "blocked_at": patient.blocked_at,
+        "blocked_by": patient.blocked_by,
+        "deleted_at": patient.deleted_at,
+        "created_at": patient.created_at,
+    }
+    if appointment_count is not None:
+        data["appointment_count"] = int(appointment_count)
+    return data
 
 
 def _authorize_patient_access(
@@ -69,6 +91,12 @@ def verify_patient(
             "verify_patient",
             "VERIFICATION_FAILED",
             "Patient verification failed.",
+        )
+    if (patient.status or "Active") == "Deleted":
+        return error_response(
+            "verify_patient",
+            "PATIENT_DELETED",
+            f"Patient profile {pid} has been deleted/deactivated.",
         )
 
     phone_ok = bool(phone and patient.phone and phone.strip() == patient.phone.strip())
@@ -168,6 +196,8 @@ def register_patient(
         gender=clean_gender,
         phone=clean_phone,
         email=clean_email,
+        status="Active",
+        created_at=hospital_now().strftime("%Y-%m-%d %H:%M:%S"),
     )
     session.add(new_patient)
     session.flush()
@@ -246,16 +276,13 @@ def get_patient_details(
         )
         return error_response("get_patient_details", "UNAUTHORIZED", msg)
 
+    appt_count = session.execute(
+        select(func.count(Appointment.appointment_id)).where(Appointment.patient_id == patient.patient_id)
+    ).scalar_one()
+
     return success_response(
         "get_patient_details",
-        {
-            "patient_id": patient.patient_id,
-            "patient_name": patient.patient_name,
-            "age": patient.age,
-            "gender": patient.gender,
-            "phone": patient.phone,
-            "email": patient.email,
-        },
+        serialize_patient(patient, appointment_count=appt_count),
         message=f"Retrieved patient profile for {patient.patient_name}.",
     )
 
@@ -367,4 +394,295 @@ def get_patient_appointments(
         items,
         count=len(items),
         message=f"Found {len(items)} appointment(s) for patient {pid}.",
+    )
+
+
+def create_patient_by_staff(
+    session: Session,
+    *,
+    patient_name: str,
+    age: int | None = None,
+    gender: str | None = None,
+    phone: str | None = None,
+    email: str | None = None,
+    whatsapp_number: str | None = None,
+    actor_id: str = "staff",
+) -> dict[str, Any]:
+    """Create a new patient record from the Staff/Admin dashboard."""
+    clean_name = (patient_name or "").strip()
+    clean_phone = (phone or "").strip() or None
+    clean_email = (email or "").strip().lower() or None
+    clean_gender = (gender or "").strip() or None
+    clean_wa = (whatsapp_number or "").strip() or None
+
+    if len(clean_name) < 2:
+        return error_response("create_patient", "INVALID_NAME", "Patient full name must be at least 2 characters.")
+    if not clean_phone and not clean_email:
+        return error_response("create_patient", "MISSING_CONTACT", "Provide at least a phone number or email address.")
+    if age is not None and (age < 0 or age > 130):
+        return error_response("create_patient", "INVALID_AGE", "Age must be between 0 and 130.")
+
+    filters = []
+    if clean_phone:
+        filters.append(Patient.phone == clean_phone)
+    if clean_email:
+        filters.append(Patient.email.ilike(clean_email))
+    existing = session.execute(select(Patient).where(or_(*filters))).scalar_one_or_none()
+    if existing:
+        return error_response(
+            "create_patient",
+            "PATIENT_ALREADY_EXISTS",
+            f"A patient with that phone or email already exists ({existing.patient_id}).",
+        )
+
+    begin_immediate(session)
+    new_pid = _generate_next_patient_id(session)
+    now_str = hospital_now().strftime("%Y-%m-%d %H:%M:%S")
+    patient = Patient(
+        patient_id=new_pid,
+        patient_name=clean_name,
+        age=age,
+        gender=clean_gender,
+        phone=clean_phone,
+        email=clean_email,
+        whatsapp_number=clean_wa,
+        status="Active",
+        created_at=now_str,
+    )
+    session.add(patient)
+    session.flush()
+    record_audit_log(
+        session,
+        event_type="PATIENT_CREATED",
+        entity_type="patient",
+        entity_id=new_pid,
+        actor_type="staff",
+        actor_id=actor_id,
+        after_state=serialize_patient(patient),
+        details="Patient created by hospital staff",
+    )
+    session.commit()
+    return success_response(
+        "create_patient",
+        serialize_patient(patient, appointment_count=0),
+        message=f"Patient {clean_name} ({new_pid}) created.",
+    )
+
+
+def update_patient_by_staff(
+    session: Session,
+    *,
+    patient_id: str,
+    patient_name: str | None = None,
+    age: int | None = None,
+    gender: str | None = None,
+    phone: str | None = None,
+    email: str | None = None,
+    whatsapp_number: str | None = None,
+    actor_id: str = "staff",
+) -> dict[str, Any]:
+    """Update an existing patient's demographic/contact fields."""
+    pid = (patient_id or "").strip().upper()
+    patient = session.get(Patient, pid)
+    if not patient:
+        return error_response("update_patient", "PATIENT_NOT_FOUND", f"Patient '{pid}' not found.")
+    if (patient.status or "Active") == "Deleted":
+        return error_response("update_patient", "PATIENT_DELETED", f"Cannot edit deleted patient '{pid}'.")
+
+    before = serialize_patient(patient)
+    if patient_name is not None:
+        clean_name = patient_name.strip()
+        if len(clean_name) < 2:
+            return error_response("update_patient", "INVALID_NAME", "Patient name must be at least 2 characters.")
+        patient.patient_name = clean_name
+    if age is not None:
+        if age < 0 or age > 130:
+            return error_response("update_patient", "INVALID_AGE", "Age must be between 0 and 130.")
+        patient.age = age
+    if gender is not None:
+        patient.gender = gender.strip() or None
+    if phone is not None:
+        patient.phone = phone.strip() or None
+    if email is not None:
+        patient.email = email.strip().lower() or None
+    if whatsapp_number is not None:
+        patient.whatsapp_number = whatsapp_number.strip() or None
+
+    if not patient.phone and not patient.email:
+        return error_response("update_patient", "MISSING_CONTACT", "Patient must have at least a phone or email.")
+
+    record_audit_log(
+        session,
+        event_type="PATIENT_UPDATED",
+        entity_type="patient",
+        entity_id=pid,
+        actor_type="staff",
+        actor_id=actor_id,
+        before_state=before,
+        after_state=serialize_patient(patient),
+    )
+    session.commit()
+    appt_count = session.execute(
+        select(func.count(Appointment.appointment_id)).where(Appointment.patient_id == pid)
+    ).scalar_one()
+    return success_response(
+        "update_patient",
+        serialize_patient(patient, appointment_count=appt_count),
+        message=f"Patient {pid} updated.",
+    )
+
+
+def block_patient_booking(
+    session: Session,
+    *,
+    patient_id: str,
+    reason: str,
+    actor_id: str = "staff",
+) -> dict[str, Any]:
+    """Block a patient from booking new appointments without cancelling existing ones."""
+    pid = (patient_id or "").strip().upper()
+    clean_reason = (reason or "").strip()
+    if len(clean_reason) < 3:
+        return error_response("block_patient", "MISSING_REASON", "A block reason (at least 3 characters) is required.")
+
+    patient = session.get(Patient, pid)
+    if not patient:
+        return error_response("block_patient", "PATIENT_NOT_FOUND", f"Patient '{pid}' not found.")
+    if (patient.status or "Active") == "Deleted":
+        return error_response("block_patient", "PATIENT_DELETED", f"Cannot block deleted patient '{pid}'.")
+
+    before = {"status": patient.status, "block_reason": patient.block_reason}
+    now_str = hospital_now().strftime("%Y-%m-%d %H:%M:%S")
+    patient.status = "Blocked"
+    patient.block_reason = clean_reason
+    patient.blocked_at = now_str
+    patient.blocked_by = actor_id
+
+    record_audit_log(
+        session,
+        event_type="PATIENT_BLOCKED",
+        entity_type="patient",
+        entity_id=pid,
+        actor_type="staff",
+        actor_id=actor_id,
+        before_state=before,
+        after_state={"status": "Blocked", "block_reason": clean_reason, "blocked_at": now_str},
+        details=clean_reason,
+    )
+    session.commit()
+    appt_count = session.execute(
+        select(func.count(Appointment.appointment_id)).where(Appointment.patient_id == pid)
+    ).scalar_one()
+    return success_response(
+        "block_patient",
+        serialize_patient(patient, appointment_count=appt_count),
+        message=f"Booking blocked for patient {pid}. Existing appointments were preserved.",
+    )
+
+
+def unblock_patient_booking(
+    session: Session,
+    *,
+    patient_id: str,
+    actor_id: str = "staff",
+) -> dict[str, Any]:
+    """Unblock a previously blocked patient so they can book appointments again."""
+    pid = (patient_id or "").strip().upper()
+    patient = session.get(Patient, pid)
+    if not patient:
+        return error_response("unblock_patient", "PATIENT_NOT_FOUND", f"Patient '{pid}' not found.")
+    if (patient.status or "Active") == "Deleted":
+        return error_response("unblock_patient", "PATIENT_DELETED", f"Cannot unblock deleted patient '{pid}'.")
+
+    before = {"status": patient.status, "block_reason": patient.block_reason}
+    patient.status = "Active"
+    patient.block_reason = None
+    patient.blocked_at = None
+    patient.blocked_by = None
+
+    record_audit_log(
+        session,
+        event_type="PATIENT_UNBLOCKED",
+        entity_type="patient",
+        entity_id=pid,
+        actor_type="staff",
+        actor_id=actor_id,
+        before_state=before,
+        after_state={"status": "Active"},
+        details="Patient booking unblocked by staff",
+    )
+    session.commit()
+    appt_count = session.execute(
+        select(func.count(Appointment.appointment_id)).where(Appointment.patient_id == pid)
+    ).scalar_one()
+    return success_response(
+        "unblock_patient",
+        serialize_patient(patient, appointment_count=appt_count),
+        message=f"Patient {pid} unblocked and set to Active.",
+    )
+
+
+def delete_patient_by_staff(
+    session: Session,
+    *,
+    patient_id: str,
+    actor_id: str = "staff",
+) -> dict[str, Any]:
+    """Delete a patient permanently if unreferenced, or soft-delete to preserve appointment history."""
+    pid = (patient_id or "").strip().upper()
+    patient = session.get(Patient, pid)
+    if not patient:
+        return error_response("delete_patient", "PATIENT_NOT_FOUND", f"Patient '{pid}' not found.")
+
+    appt_count = int(
+        session.execute(
+            select(func.count(Appointment.appointment_id)).where(Appointment.patient_id == pid)
+        ).scalar_one()
+        or 0
+    )
+    before = serialize_patient(patient, appointment_count=appt_count)
+
+    if appt_count > 0:
+        if (patient.status or "Active") == "Deleted":
+            return error_response("delete_patient", "ALREADY_DELETED", f"Patient '{pid}' is already deleted.")
+        now_str = hospital_now().strftime("%Y-%m-%d %H:%M:%S")
+        patient.status = "Deleted"
+        patient.deleted_at = now_str
+        record_audit_log(
+            session,
+            event_type="PATIENT_SOFT_DELETED",
+            entity_type="patient",
+            entity_id=pid,
+            actor_type="staff",
+            actor_id=actor_id,
+            before_state=before,
+            after_state={**before, "status": "Deleted", "deleted_at": now_str},
+            details=f"Soft-deleted to preserve {appt_count} appointment record(s)",
+        )
+        session.commit()
+        return success_response(
+            "delete_patient",
+            {"deleted_mode": "soft", "patient": serialize_patient(patient, appointment_count=appt_count)},
+            message=(
+                f"Patient {pid} deactivated (soft-deleted) to preserve {appt_count} "
+                "appointment history record(s)."
+            ),
+        )
+
+    session.delete(patient)
+    record_audit_log(
+        session,
+        event_type="PATIENT_DELETED",
+        entity_type="patient",
+        entity_id=pid,
+        actor_type="staff",
+        actor_id=actor_id,
+        before_state=before,
+        details="Permanently deleted from hospital.db (no appointment references)",
+    )
+    session.commit()
+    return success_response(
+        "delete_patient",
+        {"deleted_mode": "hard", "patient_id": pid},
+        message=f"Patient {pid} permanently deleted from database.",
     )

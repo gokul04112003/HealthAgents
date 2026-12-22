@@ -312,11 +312,60 @@ export const hospitalApi = {
       method: "DELETE",
     }),
 
-  getPatients: async (query?: string) => {
-    const qs = query ? `?query=${encodeURIComponent(query)}` : "";
-    const res = await apiFetch<{ data: Patient[] }>(`/api/patients${qs}`);
+  getPatients: async (query?: string, statusFilter?: string) => {
+    const qs = new URLSearchParams();
+    if (query) qs.set("query", query);
+    if (statusFilter) qs.set("status", statusFilter);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const res = await apiFetch<{ data: Patient[] }>(`/api/patients${suffix}`);
     return res.data;
   },
+
+  createPatient: (body: {
+    patient_name: string;
+    age?: number | null;
+    gender?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    whatsapp_number?: string | null;
+  }) =>
+    apiFetch<{ data: Patient; message?: string }>("/api/patients", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  updatePatient: (
+    patientId: string,
+    body: {
+      patient_name?: string;
+      age?: number | null;
+      gender?: string | null;
+      phone?: string | null;
+      email?: string | null;
+      whatsapp_number?: string | null;
+    }
+  ) =>
+    apiFetch<{ data: Patient; message?: string }>(`/api/patients/${patientId}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+
+  blockPatient: (patientId: string, reason: string) =>
+    apiFetch<{ data: Patient; message?: string }>(`/api/patients/${patientId}/block`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+
+  unblockPatient: (patientId: string) =>
+    apiFetch<{ data: Patient; message?: string }>(`/api/patients/${patientId}/unblock`, {
+      method: "POST",
+    }),
+
+  deletePatient: (patientId: string) =>
+    apiFetch<{ data: { deleted_mode: "soft" | "hard"; patient_id?: string; patient?: Patient }; message?: string }>(
+      `/api/patients/${patientId}`,
+      { method: "DELETE" }
+    ),
 
   getPatientProfile: async (patientId: string) => {
     const res = await apiFetch<{ data: Patient }>(`/api/patients/${patientId}`);

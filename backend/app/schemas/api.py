@@ -161,3 +161,25 @@ class ScheduleSlotUpdateRequest(BaseModel):
     start_time: str | None = Field(default=None, min_length=5, max_length=5)
     end_time: str | None = Field(default=None, min_length=5, max_length=5)
     availability_status: Literal["Available", "Blocked"] | None = None
+
+
+class PatientCreateRequest(BaseModel):
+    patient_name: str = Field(..., min_length=2, max_length=120)
+    age: int | None = Field(default=None, ge=0, le=130)
+    gender: str | None = Field(default=None, max_length=32)
+    phone: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=120)
+    whatsapp_number: str | None = Field(default=None, max_length=32)
+
+
+class PatientUpdateRequest(BaseModel):
+    patient_name: str | None = Field(default=None, min_length=2, max_length=120)
+    age: int | None = Field(default=None, ge=0, le=130)
+    gender: str | None = Field(default=None, max_length=32)
+    phone: str | None = Field(default=None, max_length=32)
+    email: str | None = Field(default=None, max_length=120)
+    whatsapp_number: str | None = Field(default=None, max_length=32)
+
+
+class PatientBlockRequest(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=300)

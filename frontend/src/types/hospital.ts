@@ -71,6 +71,14 @@ export interface Patient {
   gender: string | null;
   phone: string | null;
   email: string | null;
+  whatsapp_number?: string | null;
+  status?: "Active" | "Blocked" | "Deleted";
+  block_reason?: string | null;
+  blocked_at?: string | null;
+  blocked_by?: string | null;
+  deleted_at?: string | null;
+  created_at?: string | null;
+  appointment_count?: number;
 }
 
 export interface Appointment {
