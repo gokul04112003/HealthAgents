@@ -10,9 +10,10 @@ from sqlalchemy.orm import Session
 
 from backend.app.config import get_settings
 from backend.app.database.connection import get_db
-from backend.app.services.auth import AuthContext, require_staff
+from backend.app.services.auth import AuthContext, require_auth, require_staff
 from backend.app.services.whatsapp_service import (
     get_notification_summary_and_list,
+    get_scoped_notifications,
     process_webhook_payload,
     retry_failed_notification,
     verify_webhook_signature,
@@ -81,6 +82,33 @@ def get_whatsapp_summary(
     """Return aggregate Patient and Doctor WhatsApp notification status counts (no PII)."""
     data = get_notification_summary_and_list(session, limit=1)
     return {"ok": True, "summary": data["summary"]}
+
+
+@router.get("/my-notifications")
+def list_my_whatsapp_notifications(
+    limit: int = Query(default=50, ge=1, le=200),
+    auth: AuthContext = Depends(require_auth),
+    session: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Return notification statuses scoped strictly to the authenticated patient, doctor, or staff."""
+    if auth.role == "patient" and auth.patient_id:
+        items = get_scoped_notifications(
+            session,
+            recipient_type="patient",
+            recipient_id=auth.patient_id,
+            limit=limit,
+        )
+        return {"ok": True, "data": items}
+    if auth.role == "doctor" and auth.doctor_id:
+        items = get_scoped_notifications(
+            session,
+            recipient_type="doctor",
+            recipient_id=auth.doctor_id,
+            limit=limit,
+        )
+        return {"ok": True, "data": items}
+    data = get_notification_summary_and_list(session, limit=limit)
+    return {"ok": True, "data": data["notifications"]}
 
 
 @router.get("/notifications")

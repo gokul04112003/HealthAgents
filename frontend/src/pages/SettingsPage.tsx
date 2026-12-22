@@ -166,6 +166,34 @@ export function SettingsPage() {
               <dt className="text-[var(--text-muted)]">Hospital Timezone</dt>
               <dd className="mt-1 font-semibold">{health.hospital_timezone}</dd>
             </div>
+            {health.whatsapp && (
+              <div className="rounded-xl bg-[var(--bg-elevated)] p-3.5 sm:col-span-2">
+                <dt className="text-[var(--text-muted)]">Meta WhatsApp Business Cloud API</dt>
+                <dd className="mt-1 flex flex-wrap items-center gap-2 font-semibold">
+                  <span
+                    className={
+                      health.whatsapp.enabled && health.whatsapp.access_token_configured
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-amber-500"
+                    }
+                  >
+                    {health.whatsapp.enabled ? "Enabled" : "Disabled"} ({health.whatsapp.api_version})
+                  </span>
+                  <span className="text-[var(--text-muted)]">·</span>
+                  <span>
+                    Phone ID: {health.whatsapp.phone_number_id_configured ? "Configured" : "Missing"}
+                  </span>
+                  <span className="text-[var(--text-muted)]">·</span>
+                  <span>
+                    WABA ID: {health.whatsapp.business_account_id_configured ? "Configured" : "Missing"}
+                  </span>
+                  <span className="text-[var(--text-muted)]">·</span>
+                  <span>
+                    Token: {health.whatsapp.access_token_configured ? "Configured" : "Missing"}
+                  </span>
+                </dd>
+              </div>
+            )}
           </dl>
         ) : (
           <div className="mt-4 text-xs text-[var(--text-muted)]">Backend telemetry unavailable.</div>

@@ -10,6 +10,7 @@ import type {
   HealthStatus,
   Patient,
   ScheduleSlot,
+  ScopedWhatsAppNotification,
   Specialization,
   WhatsAppMonitoringData,
   WhatsAppNotificationItem,
@@ -541,6 +542,13 @@ export const hospitalApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     const res = await apiFetch<{ ok: boolean; data: WhatsAppMonitoringData }>(
       `/api/whatsapp/notifications${suffix}`
+    );
+    return res.data;
+  },
+
+  getMyWhatsAppNotifications: async () => {
+    const res = await apiFetch<{ ok: boolean; data: ScopedWhatsAppNotification[] }>(
+      "/api/whatsapp/my-notifications"
     );
     return res.data;
   },

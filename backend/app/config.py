@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     whatsapp_enabled: bool = False
     whatsapp_api_version: str = "v21.0"
     whatsapp_phone_number_id: str = ""
+    whatsapp_business_account_id: str = ""
     whatsapp_access_token: str = Field(default="", repr=False)
     whatsapp_verify_token: str = Field(default="", repr=False)
     whatsapp_app_secret: str = Field(default="", repr=False)

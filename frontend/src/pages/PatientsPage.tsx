@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Database,
   Edit3,
+  MessageSquare,
   Plus,
   Search,
   ShieldAlert,
@@ -17,7 +18,7 @@ import {
 import { EditorialPageHeader } from "../components/MotionPrimitives";
 import { useAuth } from "../hooks/useAuth";
 import { hospitalApi } from "../services/api";
-import type { Appointment, Patient } from "../types/hospital";
+import type { Appointment, Patient, ScopedWhatsAppNotification } from "../types/hospital";
 
 export function PatientsPage() {
   const { session, openAuthModal } = useAuth();
@@ -26,6 +27,7 @@ export function PatientsPage() {
   const [statusFilter, setStatusFilter] = useState<"" | "Active" | "Blocked" | "Deleted">("");
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [history, setHistory] = useState<Appointment[]>([]);
+  const [myNotifications, setMyNotifications] = useState<ScopedWhatsAppNotification[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -74,13 +76,15 @@ export function PatientsPage() {
           setHistory([]);
         }
       } else if (session.patient_id) {
-        const [prof, appts] = await Promise.all([
+        const [prof, appts, notifs] = await Promise.all([
           hospitalApi.getPatientProfile(session.patient_id),
           hospitalApi.getPatientAppointments(session.patient_id),
+          hospitalApi.getMyWhatsAppNotifications().catch(() => []),
         ]);
         setPatients([prof]);
         setSelectedPatient(prof);
         setHistory(appts);
+        setMyNotifications(notifs);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load patient data");
@@ -514,6 +518,52 @@ export function PatientsPage() {
                   </div>
                 )}
               </div>
+
+              {session.role === "patient" && (
+                <div>
+                  <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                    <MessageSquare className="h-4 w-4 text-[var(--accent)]" />
+                    My WhatsApp Notification Status ({myNotifications.length})
+                  </h4>
+                  {myNotifications.length === 0 ? (
+                    <div className="rounded-xl bg-[var(--bg-elevated)] p-4 text-xs text-[var(--text-muted)]">
+                      No WhatsApp notifications recorded for your appointments yet.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {myNotifications.map((n) => (
+                        <div
+                          key={n.notification_id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 text-xs"
+                        >
+                          <div>
+                            <div className="font-mono-id font-semibold text-[var(--text-primary)]">
+                              {n.appointment_id} · {n.notification_type.replaceAll("_", " ")}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                              {n.created_at}
+                              {n.error_message ? ` · ${n.error_message}` : ""}
+                            </div>
+                          </div>
+                          <span
+                            className={`border px-2 py-0.5 font-mono-id text-[10px] uppercase ${
+                              n.message_status === "failed"
+                                ? "border-rose-500/40 bg-rose-500/10 text-rose-400"
+                                : n.message_status === "read"
+                                  ? "border-sky-500/40 bg-sky-500/10 text-sky-400"
+                                  : n.message_status === "delivered"
+                                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
+                                    : "border-[var(--border-strong)] text-[var(--text-primary)]"
+                            }`}
+                          >
+                            {n.message_status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <div className="py-12 text-center text-sm text-[var(--text-muted)]">

@@ -79,6 +79,13 @@ def create_app() -> FastAPI:
                 "fallback_configured": bool(settings.openrouter_api_key.strip()),
             },
             "langsmith_tracing": settings.langchain_tracing_v2,
+            "whatsapp": {
+                "enabled": settings.whatsapp_enabled,
+                "api_version": settings.whatsapp_api_version,
+                "phone_number_id_configured": bool(settings.whatsapp_phone_number_id.strip()),
+                "business_account_id_configured": bool(settings.whatsapp_business_account_id.strip()),
+                "access_token_configured": bool(settings.whatsapp_access_token.strip()),
+            },
         }
 
     return app

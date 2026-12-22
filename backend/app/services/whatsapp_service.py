@@ -763,3 +763,38 @@ def get_notification_summary_and_list(
         "summary": counts,
         "notifications": [serialize_notification(r) for r in rows],
     }
+
+
+def get_scoped_notifications(
+    session: Session,
+    *,
+    recipient_type: str,
+    recipient_id: str,
+    limit: int = 50,
+) -> list[dict[str, Any]]:
+    """Return privacy-scoped notification statuses for a single verified patient or doctor."""
+    rows = session.execute(
+        select(WhatsAppNotification)
+        .where(
+            WhatsAppNotification.recipient_type == recipient_type,
+            WhatsAppNotification.recipient_id == recipient_id,
+        )
+        .order_by(
+            WhatsAppNotification.created_at.desc(),
+            WhatsAppNotification.notification_id.desc(),
+        )
+        .limit(max(1, min(limit, 200)))
+    ).scalars().all()
+    return [
+        {
+            "notification_id": r.notification_id,
+            "appointment_id": r.appointment_id,
+            "recipient_type": r.recipient_type,
+            "notification_type": r.notification_type,
+            "message_status": r.message_status,
+            "error_message": r.error_message,
+            "created_at": r.created_at,
+            "updated_at": r.updated_at,
+        }
+        for r in rows
+    ]

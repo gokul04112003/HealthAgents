@@ -164,6 +164,13 @@ export interface HealthStatus {
     fallback_configured: boolean;
   };
   langsmith_tracing: boolean;
+  whatsapp?: {
+    enabled: boolean;
+    api_version: string;
+    phone_number_id_configured: boolean;
+    business_account_id_configured: boolean;
+    access_token_configured: boolean;
+  };
 }
 
 export interface AuthSession {
@@ -236,6 +243,17 @@ export interface WhatsAppNotificationItem {
   error_message: string | null;
   template_name: string | null;
   retry_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScopedWhatsAppNotification {
+  notification_id: string;
+  appointment_id: string;
+  recipient_type: "patient" | "doctor";
+  notification_type: string;
+  message_status: "pending" | "sent" | "delivered" | "read" | "failed";
+  error_message: string | null;
   created_at: string;
   updated_at: string;
 }

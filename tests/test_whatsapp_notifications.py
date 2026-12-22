@@ -570,3 +570,123 @@ def test_webhook_and_staff_retry_endpoints(wa_env, monkeypatch: pytest.MonkeyPat
     assert retry_res.status_code == 200
     assert retry_res.json()["data"]["message_status"] == "sent"
     assert retry_res.json()["data"]["retry_count"] == 1
+
+
+def test_staff_and_patient_login_workflows_and_privacy_scope(wa_env):
+    """Scenarios 1-7 & 12: Both Patient & Staff login trigger dual notifications; my-notifications is scoped."""
+    SessionMaker = wa_env["SessionMaker"]
+    sent = wa_env["sent_requests"]
+
+    app = create_app()
+
+    def _override_get_db():
+        s = SessionMaker()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    app.dependency_overrides[get_db] = _override_get_db
+    client = TestClient(app)
+
+    # Patient P101 logs in and books, reschedules, cancels
+    p_login = client.post("/api/auth/patient/verify", json={"patient_id": "P101", "phone": "9876500101"})
+    assert p_login.status_code == 200
+    p_hdrs = {"Authorization": f"Bearer {p_login.json()['access_token']}"}
+
+    with SessionMaker() as session:
+        s1 = _find_available_slot(session)
+        s2 = _find_available_slot(session, doctor_id=s1.doctor_id, exclude_slot_id=s1.schedule_id)
+
+    b1 = client.post(
+        "/api/appointments/book",
+        headers=p_hdrs,
+        json={"patient_id": "P101", "schedule_id": s1.schedule_id, "confirmed": True},
+    )
+    assert b1.status_code == 200
+    aid1 = b1.json()["data"]["appointment_id"]
+    assert len(sent) == 2
+
+    r1 = client.post(
+        f"/api/appointments/{aid1}/reschedule",
+        headers=p_hdrs,
+        json={"new_schedule_id": s2.schedule_id, "confirmed": True},
+    )
+    assert r1.status_code == 200
+    assert len(sent) == 4
+
+    c1 = client.post(
+        f"/api/appointments/{aid1}/cancel",
+        headers=p_hdrs,
+        json={"reason": "Plan changed", "confirmed": True},
+    )
+    assert c1.status_code == 200
+    assert len(sent) == 6
+
+    # Patient sees ONLY their own patient notifications, never doctor notifications
+    my_res = client.get("/api/whatsapp/my-notifications", headers=p_hdrs)
+    assert my_res.status_code == 200
+    my_items = my_res.json()["data"]
+    assert len(my_items) == 3
+    assert all(i["recipient_type"] == "patient" and i["appointment_id"] == aid1 for i in my_items)
+
+    # Staff logs in and books, reschedules, cancels for P102
+    sent.clear()
+    st_login = client.post("/api/auth/staff", json={"access_pin": get_settings().staff_access_pin})
+    assert st_login.status_code == 200
+    st_hdrs = {"Authorization": f"Bearer {st_login.json()['access_token']}"}
+
+    with SessionMaker() as session:
+        s3 = _find_available_slot(session)
+        s4 = _find_available_slot(session, doctor_id=s3.doctor_id, exclude_slot_id=s3.schedule_id)
+
+    b2 = client.post(
+        "/api/appointments/book",
+        headers=st_hdrs,
+        json={"patient_id": "P102", "schedule_id": s3.schedule_id, "confirmed": True},
+    )
+    assert b2.status_code == 200
+    aid2 = b2.json()["data"]["appointment_id"]
+    assert len(sent) == 2
+
+    r2 = client.post(
+        f"/api/appointments/{aid2}/reschedule",
+        headers=st_hdrs,
+        json={"new_schedule_id": s4.schedule_id, "confirmed": True},
+    )
+    assert r2.status_code == 200
+    assert len(sent) == 4
+
+    c2 = client.post(
+        f"/api/appointments/{aid2}/cancel",
+        headers=st_hdrs,
+        json={"reason": "Staff cancelled", "confirmed": True},
+    )
+    assert c2.status_code == 200
+    assert len(sent) == 6
+
+
+def test_missing_credentials_records_failed_without_rolling_back_booking(wa_env, monkeypatch: pytest.MonkeyPatch):
+    """Scenario 9: Missing WhatsApp credentials records failed status without failing appointment booking."""
+    SessionMaker = wa_env["SessionMaker"]
+    empty_cfg = _wa_settings(whatsapp_enabled=True, whatsapp_access_token="", whatsapp_phone_number_id="")
+    monkeypatch.setattr(whatsapp_service, "get_settings", lambda: empty_cfg)
+    monkeypatch.setattr(whatsapp_service, "send_meta_template_message", _REAL_SEND_META)
+
+    with SessionMaker() as session:
+        slot = _find_available_slot(session)
+        res = appointment_tools.book_appointment(
+            session,
+            patient_id="P103",
+            schedule_id=slot.schedule_id,
+            confirmed=True,
+            is_admin=True,
+        )
+        assert res["ok"] is True
+        appt_id = res["data"]["appointment_id"]
+        rows = session.execute(
+            select(WhatsAppNotification).where(WhatsAppNotification.appointment_id == appt_id)
+        ).scalars().all()
+        assert len(rows) == 2
+        assert all(r.message_status == "failed" for r in rows)
+        assert all("credentials are not configured" in (r.error_message or "") for r in rows)
