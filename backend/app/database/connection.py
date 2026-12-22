@@ -44,8 +44,17 @@ def build_engine(
     *,
     read_only: bool = False,
     echo: bool = False,
+    database_url: str | None = None,
 ) -> Engine:
-    """Create a SQLAlchemy Engine for an existing SQLite database file."""
+    """Create a SQLAlchemy Engine for an existing SQLite file or configured PostgreSQL URL."""
+    url = (database_url or "").strip()
+    if url.startswith("postgres://") or url.startswith("postgresql://") or url.startswith("postgresql+"):
+        if url.startswith("postgres://"):
+            url = "postgresql+psycopg://" + url.removeprefix("postgres://")
+        elif url.startswith("postgresql://"):
+            url = "postgresql+psycopg://" + url.removeprefix("postgresql://")
+        return create_engine(url, echo=echo, pool_pre_ping=True, future=True)
+
     target_path = _validate_sqlite_file_exists(db_path or get_settings().resolved_db_path)
 
     if read_only:
@@ -73,11 +82,15 @@ _default_session_factory: sessionmaker[Session] | None = None
 
 
 def get_engine() -> Engine:
-    """Return the lazily initialized default SQLAlchemy Engine for hospital.db."""
+    """Return the lazily initialized default SQLAlchemy Engine for hospital.db or DATABASE_URL."""
     global _default_engine
     if _default_engine is None:
         settings = get_settings()
-        _default_engine = build_engine(settings.resolved_db_path, read_only=False, echo=settings.db_echo)
+        eff_url = settings.effective_database_url
+        if eff_url.startswith("postgres"):
+            _default_engine = build_engine(echo=settings.db_echo, database_url=eff_url)
+        else:
+            _default_engine = build_engine(settings.resolved_db_path, read_only=False, echo=settings.db_echo)
     return _default_engine
 
 

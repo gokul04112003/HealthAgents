@@ -9,6 +9,8 @@ Preserves all existing tables and rows in hospital.db. Only creates:
 
 from sqlalchemy import Engine, text
 
+from backend.app.config import get_settings
+
 MIGRATION_STATEMENTS = [
     """
     CREATE TABLE IF NOT EXISTS audit_logs (
@@ -105,17 +107,40 @@ MIGRATION_STATEMENTS = [
 
 
 def _ensure_column(conn, table_name: str, column_name: str, column_ddl: str) -> None:
-    """Safely add a column to an existing SQLite table only if missing."""
-    existing_cols = {
-        row[1]
-        for row in conn.execute(text(f"PRAGMA table_info({table_name})")).all()
-    }
-    if column_name not in existing_cols:
-        conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_ddl}"))
+    """Safely add a column to an existing SQLite or PostgreSQL table only if missing."""
+    if conn.dialect.name == "sqlite":
+        existing_cols = {
+            row[1]
+            for row in conn.execute(text(f"PRAGMA table_info({table_name})")).all()
+        }
+        if column_name not in existing_cols:
+            conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_ddl}"))
+    else:
+        conn.execute(
+            text(f"ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS {column_name} {column_ddl}")
+        )
 
 
 def apply_additive_migrations(engine: Engine) -> None:
     """Apply idempotent, additive schema safety constraints without altering existing rows."""
+    if engine.dialect.name != "sqlite":
+        # Non-SQLite (e.g. PostgreSQL): ensure ORM tables and additive columns exist without seeding
+        from backend.app.database.models import Base
+
+        Base.metadata.create_all(bind=engine, checkfirst=True)
+        with engine.begin() as conn:
+            _ensure_column(conn, "doctors", "whatsapp_number", "TEXT")
+            _ensure_column(conn, "doctors", "whatsapp_opt_in", "INTEGER NOT NULL DEFAULT 1")
+            _ensure_column(conn, "patients", "whatsapp_number", "TEXT")
+            _ensure_column(conn, "patients", "whatsapp_opt_in", "INTEGER NOT NULL DEFAULT 1")
+            _ensure_column(conn, "patients", "status", "TEXT NOT NULL DEFAULT 'Active'")
+            _ensure_column(conn, "patients", "block_reason", "TEXT")
+            _ensure_column(conn, "patients", "blocked_at", "TEXT")
+            _ensure_column(conn, "patients", "blocked_by", "TEXT")
+            _ensure_column(conn, "patients", "deleted_at", "TEXT")
+            _ensure_column(conn, "patients", "created_at", "TEXT")
+        return
+
     with engine.begin() as conn:
         for stmt in MIGRATION_STATEMENTS:
             conn.execute(text(stmt))
@@ -130,7 +155,12 @@ def apply_additive_migrations(engine: Engine) -> None:
         _ensure_column(conn, "patients", "blocked_by", "TEXT")
         _ensure_column(conn, "patients", "deleted_at", "TEXT")
         _ensure_column(conn, "patients", "created_at", "TEXT")
-        # Seed specializations catalog from existing doctors without altering existing rows
+
+        # Never auto-seed in production
+        if get_settings().app_env.lower() == "production":
+            return
+
+        # Seed specializations catalog from existing doctors without altering existing rows (dev/test only)
         existing_specs = conn.execute(
             text(
                 """

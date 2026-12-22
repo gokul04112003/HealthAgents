@@ -65,10 +65,19 @@ def create_app() -> FastAPI:
         except Exception:
             db_ok = False
 
+        db_backend = get_engine().dialect.name
+        ephemeral_warning = (
+            settings.app_env.lower() == "production"
+            and db_backend == "sqlite"
+            and not (settings.database_url or "").strip().startswith("postgres")
+            and settings.hospital_db_path.startswith("./")
+        )
         return {
             "status": "healthy" if db_ok else "degraded",
             "app_name": settings.app_name,
             "database_connected": db_ok,
+            "database_backend": db_backend,
+            "database_ephemeral_warning": ephemeral_warning,
             "hospital_timezone": settings.hospital_timezone,
             "ai_models": {
                 "primary_provider": "gemini",

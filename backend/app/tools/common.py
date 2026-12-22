@@ -148,11 +148,15 @@ def error_response(
 
 
 def begin_immediate(session: Session) -> None:
-    """Ensure an atomic SQLite write lock (BEGIN IMMEDIATE) when not already in one."""
+    """Ensure an atomic write transaction (BEGIN IMMEDIATE on SQLite, standard BEGIN on PostgreSQL)."""
+    bind = session.get_bind()
+    dialect_name = bind.dialect.name if bind is not None else "sqlite"
     if not session.in_transaction():
-        session.execute(text("BEGIN IMMEDIATE"))
+        if dialect_name == "sqlite":
+            session.execute(text("BEGIN IMMEDIATE"))
+        else:
+            session.begin()
     else:
-        # Flush pending state and acquire write lock via SQLite if still deferred
         conn = session.connection()
         if conn.dialect.name == "sqlite" and not conn.in_nested_transaction():
             try:
