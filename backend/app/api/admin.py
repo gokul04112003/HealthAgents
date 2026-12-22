@@ -1,7 +1,7 @@
 """Staff/Admin CRUD endpoints for departments, specializations, doctors, and schedules."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from backend.app.database.connection import get_db
@@ -339,15 +339,9 @@ def admin_delete_schedule(
     return res
 
 
-def _list_sqlite_tables(session: Session) -> list[str]:
-    rows = session.execute(
-        text(
-            "SELECT name FROM sqlite_master "
-            "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
-            "ORDER BY name ASC"
-        )
-    ).all()
-    return [str(r[0]) for r in rows]
+def _list_db_tables(session: Session) -> list[str]:
+    inspector = inspect(session.get_bind())
+    return sorted(t for t in inspector.get_table_names() if not t.startswith("sqlite_"))
 
 
 @router.get("/admin/database/tables")
@@ -355,12 +349,14 @@ def admin_list_database_tables(
     _staff: AuthContext = Depends(require_staff),
     session: Session = Depends(get_db),
 ) -> dict:
-    """List all SQLite tables with column metadata and row counts (staff-only)."""
+    """List all database tables (SQLite or PostgreSQL) with column metadata and row counts (staff-only)."""
+    inspector = inspect(session.get_bind())
     tables = []
-    for table_name in _list_sqlite_tables(session):
+    for table_name in _list_db_tables(session):
+        pk_cols = set((inspector.get_pk_constraint(table_name) or {}).get("constrained_columns") or [])
         cols = [
-            {"name": str(r[1]), "type": str(r[2] or "TEXT"), "pk": bool(r[5])}
-            for r in session.execute(text(f'PRAGMA table_info("{table_name}")')).all()
+            {"name": str(c["name"]), "type": str(c["type"]), "pk": str(c["name"]) in pk_cols}
+            for c in inspector.get_columns(table_name)
         ]
         row_count = int(
             session.execute(text(f'SELECT COUNT(*) FROM "{table_name}"')).scalar_one()
@@ -383,18 +379,16 @@ def admin_get_database_table_rows(
     _staff: AuthContext = Depends(require_staff),
     session: Session = Depends(get_db),
 ) -> dict:
-    """Inspect rows of a specific SQLite table (staff-only, redacts password_hash)."""
-    allowed_tables = set(_list_sqlite_tables(session))
+    """Inspect rows of a specific database table (staff-only, redacts password_hash)."""
+    allowed_tables = set(_list_db_tables(session))
     if table_name not in allowed_tables:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "TABLE_NOT_FOUND", "message": f"Table '{table_name}' not found."},
         )
 
-    cols = [
-        str(r[1])
-        for r in session.execute(text(f'PRAGMA table_info("{table_name}")')).all()
-    ]
+    inspector = inspect(session.get_bind())
+    cols = [str(c["name"]) for c in inspector.get_columns(table_name)]
     total_rows = int(
         session.execute(text(f'SELECT COUNT(*) FROM "{table_name}"')).scalar_one()
     )

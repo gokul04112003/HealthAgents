@@ -179,25 +179,27 @@ def record_audit_log(
     details: str | None = None,
 ) -> None:
     """Insert an audit log record into `audit_logs` within the active transaction."""
-    # Ensure audit_logs exists even on fresh test DB copies if migrations weren't run yet
-    session.execute(
-        text(
-            """
-            CREATE TABLE IF NOT EXISTS audit_logs (
-                audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                event_type TEXT NOT NULL,
-                entity_type TEXT NOT NULL,
-                entity_id TEXT NOT NULL,
-                actor_type TEXT NOT NULL,
-                actor_id TEXT,
-                before_state TEXT,
-                after_state TEXT,
-                details TEXT,
-                created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now'))
+    bind = session.get_bind()
+    if bind is not None and bind.dialect.name == "sqlite":
+        # Ensure audit_logs exists even on fresh SQLite test DB copies if migrations weren't run yet
+        session.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_type TEXT NOT NULL,
+                    entity_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    actor_type TEXT NOT NULL,
+                    actor_id TEXT,
+                    before_state TEXT,
+                    after_state TEXT,
+                    details TEXT,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now'))
+                )
+                """
             )
-            """
         )
-    )
     entry = AuditLog(
         event_type=event_type,
         entity_type=entity_type,
