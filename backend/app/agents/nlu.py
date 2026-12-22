@@ -328,7 +328,10 @@ def classify_intent(
 
     # 1b. Follow-up slot selection after appointment options were shown
     if state.get("last_suggested_slots") and (
-        "preferred_time" in entities or "schedule_id" in entities or "doctor_id" in entities
+        "preferred_time" in entities
+        or "schedule_id" in entities
+        or "doctor_id" in entities
+        or re.match(r"^(yes|y|yeah|yep|confirm|confirmed|proceed|ok|okay|sure|book)\b", q)
     ) and not any(w in q for w in ("available", "availability", "schedule", "cancel", "reschedule")):
         return {"route": "appointment", "sub_intent": "book", "entities": entities}
 

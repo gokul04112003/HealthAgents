@@ -55,11 +55,17 @@ def _synthesize_with_llm(
     user_query: str,
     tool_outputs: list[dict[str, Any]],
     fallback_text: str,
+    requires_confirmation: bool = False,
 ) -> tuple[str, str]:
     """Use Gemini/OpenRouter to phrase a grounded reply when configured, else deterministic text."""
     if not llm.has_live_llm:
         return fallback_text, "deterministic_nlu"
 
+    confirm_instruction = (
+        "Confirmation IS required: clearly state the details from the verified summary and ask the user to reply 'yes' to confirm or 'no' to abort."
+        if requires_confirmation
+        else "Do NOT ask the user to reply 'yes' or 'no' to confirm—follow the verified summary exactly."
+    )
     system_msg = SystemMessage(
         content=(
             f"You are the {agent_name} in a Hospital Appointment Management system. "
@@ -67,8 +73,7 @@ def _synthesize_with_llm(
             "records and summary provided below. Always include the relevant names, IDs, dates, "
             "times, fees, and statuses from the verified data—do not ask the user if they want you "
             "to list records that were already retrieved. Never invent doctors, patients, slots, "
-            "dates, IDs, or policies. If confirmation is required, clearly state the details and "
-            "ask the user to reply 'yes' to confirm or 'no' to abort."
+            "dates, IDs, or policies. " + confirm_instruction
         )
     )
     user_msg = HumanMessage(
@@ -929,7 +934,12 @@ def make_nodes(deps: GraphDependencies) -> dict[str, Callable[[HospitalAgentStat
                         if (is_admin or verified_pid)
                         else "Please verify your Patient ID and registered phone/email, and "
                     )
-                    if slot_lines:
+                    if sid and is_admin and not target_pid:
+                        fallback = (
+                            f"Slot {sid} is available. Which Patient ID (for example, P101) "
+                            "should I book this appointment for?"
+                        )
+                    elif slot_lines:
                         fallback = (
                             f"{auth_prompt}choose one of these available slots to book:\n"
                             + "\n".join(slot_lines)
@@ -943,6 +953,7 @@ def make_nodes(deps: GraphDependencies) -> dict[str, Callable[[HospitalAgentStat
             user_query=query,
             tool_outputs=tool_calls,
             fallback_text=fallback,
+            requires_confirmation=bool(updates.get("requires_confirmation")),
         )
         trace.append({"agent": "appointment_agent", "action": f"Handled '{sub_intent}'", "status": "completed"})
         updates.update(
