@@ -19,7 +19,7 @@ _MONTH_NAMES = {
     "october": 10, "oct": 10, "november": 11, "nov": 11, "december": 12, "dec": 12,
 }
 _MONTH_DAY_RE = re.compile(
-    r"\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?\b",
+    r"\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:st|nd|rd|th)?(?![:\d])(?:,?\s*(\d{4}))?\b",
     re.IGNORECASE,
 )
 _DAY_MONTH_RE = re.compile(
@@ -28,11 +28,11 @@ _DAY_MONTH_RE = re.compile(
 )
 _PHONE_RE = re.compile(r"\b(\d{10})\b")
 _EMAIL_RE = re.compile(r"\b([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
-_DOCTOR_NAME_RE = re.compile(r"\b(?:dr\.?|doctor)\s+([a-zA-Z]+(?:\s+[a-zA-Z]+)?)", re.IGNORECASE)
-_AFTER_TIME_RE = re.compile(r"\b(?:after|from)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", re.IGNORECASE)
-_BEFORE_TIME_RE = re.compile(r"\b(?:before|until|by)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", re.IGNORECASE)
-_AT_TIME_RE = re.compile(r"\b(?:at|@)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b", re.IGNORECASE)
-_TIME_12H_RE = re.compile(r"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", re.IGNORECASE)
+_DOCTOR_NAME_RE = re.compile(r"\b(?:dr\.?\s*|doctor\s+)([a-zA-Z]+(?:\s+[a-zA-Z]+)?)", re.IGNORECASE)
+_AFTER_TIME_RE = re.compile(r"\b(?:after|from)\s+(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?", re.IGNORECASE)
+_BEFORE_TIME_RE = re.compile(r"\b(?:before|until|by)\s+(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?", re.IGNORECASE)
+_AT_TIME_RE = re.compile(r"\b(?:at|@)\s+(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?", re.IGNORECASE)
+_TIME_12H_RE = re.compile(r"\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?=\W|$)", re.IGNORECASE)
 _24H_TIME_RE = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
 
 _WEEKDAYS = {
@@ -72,6 +72,11 @@ _SPECIALTY_SYNONYMS: list[tuple[tuple[str, ...], str, str]] = [
         "Pediatrics",
         "Pediatrician",
     ),
+    (
+        ("psychologist", "psychologists", "psychology", "mental health", "counseling", "counselling", "therapy"),
+        "Psychologist",
+        "Psychologist",
+    ),
 ]
 
 _KNOWN_DOCTOR_NAMES = {
@@ -93,7 +98,7 @@ _NON_NAME_DOCTOR_WORDS = {
 
 def _to_24h(hour: int, minute: int, meridiem: str | None) -> str | None:
     if meridiem:
-        m = meridiem.lower()
+        m = meridiem.lower().replace(".", "")
         if hour < 1 or hour > 12:
             return None
         if m == "am":
@@ -153,18 +158,6 @@ def _resolve_relative_dates(text: str, now: datetime) -> dict[str, Any]:
             target = today + timedelta(days=delta)
             return {"schedule_date": target.isoformat(), "date_label": day_name.title()}
 
-    if m_md := _MONTH_DAY_RE.search(text):
-        month_num = _MONTH_NAMES[m_md.group(1).lower()]
-        day_num = int(m_md.group(2))
-        year_num = int(m_md.group(3)) if m_md.group(3) else today.year
-        try:
-            parsed = date(year_num, month_num, day_num)
-            if not m_md.group(3) and parsed < today - timedelta(days=30):
-                parsed = date(year_num + 1, month_num, day_num)
-            return {"schedule_date": parsed.isoformat(), "date_label": parsed.isoformat()}
-        except ValueError:
-            pass
-
     if m_dm := _DAY_MONTH_RE.search(text):
         day_num = int(m_dm.group(1))
         month_num = _MONTH_NAMES[m_dm.group(2).lower()]
@@ -172,6 +165,18 @@ def _resolve_relative_dates(text: str, now: datetime) -> dict[str, Any]:
         try:
             parsed = date(year_num, month_num, day_num)
             if not m_dm.group(3) and parsed < today - timedelta(days=30):
+                parsed = date(year_num + 1, month_num, day_num)
+            return {"schedule_date": parsed.isoformat(), "date_label": parsed.isoformat()}
+        except ValueError:
+            pass
+
+    if m_md := _MONTH_DAY_RE.search(text):
+        month_num = _MONTH_NAMES[m_md.group(1).lower()]
+        day_num = int(m_md.group(2))
+        year_num = int(m_md.group(3)) if m_md.group(3) else today.year
+        try:
+            parsed = date(year_num, month_num, day_num)
+            if not m_md.group(3) and parsed < today - timedelta(days=30):
                 parsed = date(year_num + 1, month_num, day_num)
             return {"schedule_date": parsed.isoformat(), "date_label": parsed.isoformat()}
         except ValueError:

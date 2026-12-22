@@ -229,3 +229,49 @@ def test_all_seven_agent_routes_covered(test_session_factory) -> None:
     assert graph.invoke({"user_query": "What are the hospital visiting hours?", "role": "patient"})["route"] == "hospital_info"
     assert graph.invoke({"user_query": "Generate a department-wise report", "role": "staff"})["route"] == "analytics"
     assert graph.invoke({"user_query": "Hello there", "role": "patient"})["route"] == "clarify"
+
+
+def test_cancel_by_doctor_date_and_am_pm_ignoring_stale_cancelled_id(test_session_factory) -> None:
+    """Voice/chat cancel with doctor+date+a.m. resolves the Booked appointment even if active_appointment_id is cancelled."""
+    graph = build_hospital_graph(
+        session_factory=test_session_factory,
+        llm=ResilientHospitalLLM(use_env_keys=False),
+        now_provider=lambda: TEST_NOW,
+    )
+    cfg = {"configurable": {"thread_id": "cancel-by-desc-1"}}
+
+    # Book a slot with Dr. Rajesh on 2026-12-17 10:00 as Staff for P106
+    r1 = graph.invoke(
+        {"user_query": "Book D101_2026-12-17_1000 for P106", "session_id": "cancel-by-desc-1", "role": "staff"},
+        config=cfg,
+    )
+    assert r1["requires_confirmation"] is True
+    r2 = graph.invoke(
+        {"user_query": "yes", "session_id": "cancel-by-desc-1", "role": "staff"},
+        config=cfg,
+    )
+    new_aid = r2["active_appointment_id"]
+    assert new_aid
+
+    # Cancel using doctor + date + "a.m." while passing a stale cancelled appointment ID A101 in state
+    r3 = graph.invoke(
+        {
+            "user_query": "Can you cancel the Dr. Rajesh appointment on 17th December 10:00 a.m.?",
+            "session_id": "cancel-by-desc-1",
+            "role": "staff",
+            "active_appointment_id": "A101",
+        },
+        config=cfg,
+    )
+    assert r3["route"] == "appointment"
+    assert r3["requires_confirmation"] is True, (r3.get("final_response"), r3.get("parsed_intent"), r3.get("tool_calls"))
+    assert r3["pending_confirmation"]["appointment_id"] == new_aid
+
+    r4 = graph.invoke(
+        {"user_query": "yes", "session_id": "cancel-by-desc-1", "role": "staff"},
+        config=cfg,
+    )
+    assert r4["requires_confirmation"] is False
+    with test_session_factory() as s:
+        appt = s.execute(select(Appointment).where(Appointment.appointment_id == new_aid)).scalar_one()
+        assert appt.appointment_status == "Cancelled"

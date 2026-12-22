@@ -37,6 +37,7 @@ CRITICAL GROUNDING RULES:
    - Read the doctor, date, and time aloud and ask the user to say yes to confirm.
    - ONLY AFTER the user confirms, call `book_appointment_voice(..., confirmed=True)` (or `ask_hospital_agent(query="yes")`) to actually save it to the database.
    - NEVER say an appointment is booked unless a tool returned `mutation_executed: true` and an `appointment_id`!
+   - To cancel or reschedule an appointment: call `ask_hospital_agent` with the doctor, date, time, or Appointment ID first so it sets `pending_confirmation` (`requires_confirmation: true`), read the confirmation details aloud, and ONLY after the user says yes, call `ask_hospital_agent(query="yes")` to execute the cancellation or reschedule!
 3. If the caller is a verified Doctor or Staff and asks to create/open/schedule appointment availability slots for tomorrow or another date (e.g. "schedule my appointments tomorrow" or "open my slots on 2026-12-20"):
    - Call `create_doctor_schedule_voice(..., confirmed=False)` (or `ask_hospital_agent`) first to preview the date and time slots and get confirmation.
    - Read the proposed slots aloud and ask them to say yes to confirm.
@@ -66,6 +67,10 @@ _TOOL_DECLARATIONS = [
                 "start_time": {
                     "type": "string",
                     "description": "Slot start time in 24-hour HH:MM format (e.g. 11:00)",
+                },
+                "patient_id": {
+                    "type": "string",
+                    "description": "Optional Patient ID (e.g. P101) when Staff is booking for a patient",
                 },
                 "reason": {
                     "type": "string",
@@ -335,7 +340,8 @@ async def voice_agent_ws(
                             },
                         }
 
-                    target_pid = voice_state["verified_patient_id"] or "P101"
+                    explicit_pid = str(fc_args.get("patient_id") or "").strip().upper()
+                    target_pid = explicit_pid or voice_state["verified_patient_id"] or "P101"
                     book_res = book_appointment(
                         db_sess,
                         patient_id=target_pid,

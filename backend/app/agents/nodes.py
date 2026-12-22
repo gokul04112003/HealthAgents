@@ -89,6 +89,76 @@ def _synthesize_with_llm(
     return res.content.strip(), res.provider
 
 
+def _resolve_booked_appointment_for_mutation(
+    session: Session,
+    *,
+    entities: dict[str, Any],
+    state: dict[str, Any],
+    is_admin: bool,
+    verified_pid: str | None,
+    verified_did: str | None,
+    caller_role: str,
+    tool_calls: list[dict[str, Any]],
+) -> tuple[str | None, str | None]:
+    """Resolve a target Booked appointment_id from explicit ID or doctor/date/time filters."""
+    explicit_aid = entities.get("appointment_id")
+    if explicit_aid:
+        return explicit_aid, None
+
+    doc_id = entities.get("doctor_id")
+    doc_name = entities.get("doctor_name")
+    if not doc_id and doc_name:
+        doc_res = get_doctor_details(session, doctor_name=doc_name)
+        _record_tool(tool_calls, "get_doctor_details", {"doctor_name": doc_name}, doc_res)
+        if doc_res["ok"]:
+            doc_id = doc_res["data"]["doctor_id"]
+
+    target_date = entities.get("schedule_date")
+    pref_time = entities.get("preferred_time")
+    target_pid = entities.get("patient_id") or verified_pid
+
+    has_filters = bool(doc_id or doc_name or target_date or pref_time or entities.get("patient_id"))
+    if not has_filters and state.get("active_appointment_id"):
+        return state["active_appointment_id"], None
+
+    if not is_admin and not verified_pid and not verified_did:
+        return None, "Please verify your Patient ID and registered phone number or email first."
+
+    lookup = get_all_appointments(
+        session,
+        status="Booked",
+        doctor_id=verified_did if caller_role == "doctor" else doc_id,
+        schedule_date=target_date,
+        is_admin=is_admin,
+        requester_patient_id=verified_pid,
+        requester_doctor_id=verified_did if caller_role == "doctor" else None,
+    )
+    _record_tool(
+        tool_calls,
+        "get_all_appointments",
+        {"status": "Booked", "doctor_id": doc_id, "schedule_date": target_date},
+        lookup,
+    )
+    if not lookup["ok"]:
+        return None, lookup["error"]["message"]
+
+    matches = list(lookup["data"])
+    if target_pid and entities.get("patient_id"):
+        matches = [m for m in matches if m["patient_id"] == target_pid]
+    if pref_time:
+        matches = [m for m in matches if m["start_time"] == pref_time]
+
+    if len(matches) == 1:
+        return matches[0]["appointment_id"], None
+    if len(matches) > 1:
+        opts = "; ".join(
+            f"{m['appointment_id']} ({m['patient_name']} with {m['doctor_name']} on {m['schedule_date']} {m['start_time']})"
+            for m in matches[:5]
+        )
+        return None, f"Multiple booked appointments matched: {opts}. Please specify the exact Appointment ID."
+    return None, "No active 'Booked' appointment matched those details."
+
+
 def _record_tool(
     tool_calls: list[dict[str, Any]],
     name: str,
@@ -579,6 +649,8 @@ def make_nodes(deps: GraphDependencies) -> dict[str, Callable[[HospitalAgentStat
                     )
                     _record_tool(tool_calls, "cancel_appointment", {"appointment_id": pending["appointment_id"], "confirmed": True}, res)
                     fallback = res["message"] if res["ok"] else res["error"]["message"]
+                    if res["ok"]:
+                        updates["active_appointment_id"] = None
                 elif op == "reschedule_appointment":
                     res = reschedule_appointment(
                         session,
@@ -750,12 +822,24 @@ def make_nodes(deps: GraphDependencies) -> dict[str, Callable[[HospitalAgentStat
                     fallback = f"Booked appointments ({res['count']}):\n" + "\n".join(lines)
 
             elif sub_intent == "cancel":
-                aid = entities.get("appointment_id") or state.get("active_appointment_id")
-                if not aid:
+                aid, resolve_err = _resolve_booked_appointment_for_mutation(
+                    session,
+                    entities=entities,
+                    state=dict(state),
+                    is_admin=is_admin,
+                    verified_pid=verified_pid,
+                    verified_did=verified_did,
+                    caller_role=caller_role,
+                    tool_calls=tool_calls,
+                )
+                if resolve_err:
+                    fallback = resolve_err
+                elif not aid:
                     fallback = "Which appointment ID would you like to cancel (for example, A101)?"
                 elif not is_admin and not verified_pid:
                     fallback = f"To cancel appointment {aid}, please verify your Patient ID and registered phone number or email first."
                 else:
+                    updates["active_appointment_id"] = aid
                     res = cancel_appointment(
                         session,
                         appointment_id=aid,
@@ -769,26 +853,28 @@ def make_nodes(deps: GraphDependencies) -> dict[str, Callable[[HospitalAgentStat
                         updates["requires_confirmation"] = True
                         fallback = f"{res['message']} Reply 'yes' to confirm or 'no' to abort."
                     else:
+                        if not res["ok"] and res["error"]["code"] == "INVALID_STATUS":
+                            updates["active_appointment_id"] = None
                         fallback = res["error"]["message"] if not res["ok"] else res["message"]
 
             elif sub_intent == "reschedule":
-                aid = entities.get("appointment_id") or state.get("active_appointment_id")
-                if not is_admin and not verified_pid:
+                aid, resolve_err = _resolve_booked_appointment_for_mutation(
+                    session,
+                    entities=entities,
+                    state=dict(state),
+                    is_admin=is_admin,
+                    verified_pid=verified_pid,
+                    verified_did=verified_did,
+                    caller_role=caller_role,
+                    tool_calls=tool_calls,
+                )
+                if resolve_err:
+                    fallback = resolve_err
+                elif not is_admin and not verified_pid:
                     fallback = "To reschedule your appointment, please verify your Patient ID and registered phone number or email first."
                 else:
-                    if not aid and verified_pid:
-                        appts_res = get_patient_appointments(
-                            session,
-                            patient_id=verified_pid,
-                            status="Booked",
-                            requester_patient_id=verified_pid,
-                            is_admin=is_admin,
-                            now_override=now,
-                        )
-                        _record_tool(tool_calls, "get_patient_appointments", {"patient_id": verified_pid, "status": "Booked"}, appts_res)
-                        if appts_res["ok"] and appts_res["count"] == 1:
-                            aid = appts_res["data"][0]["appointment_id"]
-                            updates["active_appointment_id"] = aid
+                    if aid:
+                        updates["active_appointment_id"] = aid
                     if not aid:
                         fallback = "Please specify the Appointment ID you want to reschedule."
                     else:

@@ -9,6 +9,22 @@ from backend.app.database.models import Department, Doctor, DoctorSchedule
 from backend.app.tools.common import error_response, success_response
 
 
+def _compact_name(raw: str) -> str:
+    """Normalize doctor name spacing/periods so 'Dr. Gokulraj' matches 'Dr.Gokulraj'."""
+    return raw.strip().lower().replace(".", "").replace(" ", "")
+
+
+def _doctor_name_matches_expr(raw_query: str):
+    """Build SQLAlchemy filter matching Doctor.doctor_name with or without spaces/dots."""
+    pattern = f"%{raw_query.strip()}%"
+    compact = _compact_name(raw_query)
+    compact_expr = func.lower(func.replace(func.replace(Doctor.doctor_name, ".", ""), " ", ""))
+    return or_(
+        Doctor.doctor_name.ilike(pattern),
+        compact_expr.like(f"%{compact}%"),
+    )
+
+
 def _serialize_doctor(doctor: Doctor, available_slots_count: int | None = None) -> dict[str, Any]:
     data = {
         "doctor_id": doctor.doctor_id,
@@ -69,7 +85,7 @@ def search_doctors(
         pattern = f"%{query.strip()}%"
         stmt = stmt.where(
             or_(
-                Doctor.doctor_name.ilike(pattern),
+                _doctor_name_matches_expr(query),
                 Doctor.specialization.ilike(pattern),
                 Doctor.qualification.ilike(pattern),
                 Department.department_name.ilike(pattern),
@@ -141,8 +157,7 @@ def get_doctor_details(
         stmt = stmt.where(Doctor.doctor_id == doctor_id.strip().upper())
         matches = session.execute(stmt).scalars().all()
     else:
-        pattern = f"%{doctor_name.strip()}%"
-        stmt = stmt.where(Doctor.doctor_name.ilike(pattern))
+        stmt = stmt.where(_doctor_name_matches_expr(doctor_name))
         matches = session.execute(stmt).scalars().all()
 
     if not matches:
