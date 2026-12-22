@@ -826,14 +826,49 @@ def delete_schedule_slot(
     if not slot:
         return error_response("delete_schedule_slot", "SCHEDULE_NOT_FOUND", f"Schedule slot '{sid}' not found.")
 
-    any_appt = session.execute(
-        select(Appointment).where(Appointment.schedule_id == sid)
-    ).scalar_one_or_none()
-    if any_appt:
+    booked_appt = session.execute(
+        select(Appointment).where(
+            Appointment.schedule_id == sid,
+            Appointment.appointment_status == "Booked",
+        )
+    ).scalars().first()
+    if booked_appt:
         return error_response(
             "delete_schedule_slot",
             "SLOT_REFERENCED_BY_APPOINTMENT",
-            f"Cannot delete slot '{sid}' because appointment {any_appt.appointment_id} ({any_appt.appointment_status}) references it.",
+            f"Cannot delete slot '{sid}' because active appointment {booked_appt.appointment_id} references it.",
+        )
+
+    historical_appt = session.execute(
+        select(Appointment).where(Appointment.schedule_id == sid)
+    ).scalars().first()
+    if historical_appt:
+        before = {
+            "schedule_id": sid,
+            "doctor_id": slot.doctor_id,
+            "schedule_date": slot.schedule_date,
+            "availability_status": slot.availability_status,
+        }
+        slot.availability_status = "Blocked"
+        record_audit_log(
+            session,
+            event_type="SCHEDULE_SLOT_BLOCKED",
+            entity_type="doctor_schedule",
+            entity_id=sid,
+            actor_type=actor_type,
+            actor_id=actor_id,
+            before_state=before,
+            after_state={**before, "availability_status": "Blocked"},
+            details=f"Soft-blocked on delete to preserve historical appointment {historical_appt.appointment_id}",
+        )
+        session.commit()
+        return success_response(
+            "delete_schedule_slot",
+            {**before, "availability_status": "Blocked", "soft_blocked": True},
+            message=(
+                f"Schedule slot {sid} was blocked (preserved for {historical_appt.appointment_status.lower()} "
+                f"appointment {historical_appt.appointment_id} history)."
+            ),
         )
 
     before = {"schedule_id": sid, "doctor_id": slot.doctor_id, "schedule_date": slot.schedule_date}
