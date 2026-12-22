@@ -847,8 +847,9 @@ def make_nodes(deps: GraphDependencies) -> dict[str, Callable[[HospitalAgentStat
                 sid = entities.get("schedule_id")
                 target_pid = entities.get("patient_id") or verified_pid
 
-                # Resolve doctor_id from doctor_name if needed
-                doc_id = entities.get("doctor_id") or state.get("active_doctor_id")
+                # Resolve doctor_id: prefer schedule_id prefix (e.g. D107_...) over stale active_doctor_id
+                sid_doc_id = sid.split("_", 1)[0].strip().upper() if (sid and "_" in sid) else None
+                doc_id = entities.get("doctor_id") or sid_doc_id or state.get("active_doctor_id")
                 if not doc_id and entities.get("doctor_name"):
                     doc_res = get_doctor_details(session, doctor_name=entities["doctor_name"])
                     _record_tool(tool_calls, "get_doctor_details", {"doctor_name": entities["doctor_name"]}, doc_res)
@@ -886,7 +887,26 @@ def make_nodes(deps: GraphDependencies) -> dict[str, Callable[[HospitalAgentStat
                     if not sid and candidates:
                         updates["last_suggested_slots"] = candidates[:6]
 
-                if sid and target_pid and (is_admin or verified_pid == target_pid):
+                if sid and is_admin and not target_pid:
+                    slot_check = get_available_slots(
+                        session,
+                        doctor_id=doc_id,
+                        now_override=now,
+                    )
+                    matched = [s for s in (slot_check["data"] if slot_check["ok"] else []) if s["schedule_id"] == sid]
+                    if matched:
+                        s_info = matched[0]
+                        updates["last_suggested_slots"] = [s_info]
+                        updates["active_doctor_id"] = s_info["doctor_id"]
+                        _record_tool(tool_calls, "get_available_slots", {"schedule_id": sid}, {"ok": True, "count": 1, "data": [s_info]})
+                        fallback = (
+                            f"Slot {sid} with {s_info['doctor_name']} ({s_info['specialization']}) on "
+                            f"{s_info['schedule_date']} ({s_info['start_time']}-{s_info['end_time']}) is available. "
+                            "Which Patient ID (for example, P101) should I book this appointment for?"
+                        )
+                    else:
+                        fallback = f"Slot {sid} is not available. Please choose another available slot."
+                elif sid and target_pid and (is_admin or verified_pid == target_pid):
                     res = book_appointment(
                         session,
                         patient_id=target_pid,
